@@ -788,7 +788,6 @@ function visibleRows() {
 const partName = (r) => (r.replacedBy ? `${r.replacedBy.label} (in place of the ${r.line.component.split(":")[0].toLowerCase()})` : r.line.display_label || r.line.component);
 
 /** Stations that hold parts (the Services station is on the Integration tab). */
-const stationsOf = (res) => res.stations.filter((st) => res.rows.some((r) => r.station === st && isPart(r)));
 
 function renderTable() {
   $("#sort").value = state.sort;
@@ -811,9 +810,8 @@ function renderTable() {
   $("#only").innerHTML = only
     ? `<span>Showing ${what}.</span><button type="button" class="link" data-action="only-clear">Show all lines</button>`
     : "";
-  // Station share of parts spend, at the midpoint of each range. Bars are scaled to the largest station.
+  // Station share of parts spend, at the midpoint of each range. The bar's fill is that share of the full width.
   const total = mid(RES.totals.parts);
-  const biggest = Math.max(...stationsOf(RES).map((st) => mid(RES.byStation.get(st))));
   const stations = [...new Set(rows.map((r) => r.station))];
   const html = stations
     .map((st) => {
@@ -825,7 +823,7 @@ function renderTable() {
       const pr = sectionProgress(RES.rows.filter((r) => isPart(r) && r.station === st), progCtx());
       const prog = pr.started ? [pr.rfq ? `${pr.sent}/${pr.rfq} RFQs sent` : "", `${pr.ordered}/${pr.lines} ordered`].filter(Boolean).join(" · ") : "";
       return `<section class="b-card">
-        <div class="b-ghead"><h2>${esc(st)} <span class="gcnt" title="Lines in this section">${shown === all ? all : `${shown} of ${all}`}${prog ? ` · ${prog}` : ""}</span></h2><span class="gbar" aria-hidden="true"><i style="width:${((mid(sum) / biggest) * 100).toFixed(1)}%"></i></span><span class="gsum">${range(sum)}</span><span class="gpct" title="Share of parts spend, at the middle of each range">${pct < 1 ? "&lt;1" : Math.round(pct)}%</span></div>
+        <div class="b-ghead"><h2>${esc(st)} <span class="gcnt" title="Lines in this section">${shown === all ? all : `${shown} of ${all}`}${prog ? ` · ${prog}` : ""}</span></h2><span class="gbar" aria-hidden="true"><i style="width:${Math.min(100, pct).toFixed(1)}%"></i></span><span class="gsum">${range(sum)}</span><span class="gpct" title="Share of parts spend, at the middle of each range">${pct < 1 ? "&lt;1" : Math.round(pct)}%</span></div>
         ${rows.filter((r) => r.station === st).map(rowHtml).join("")}
       </section>`;
     })
