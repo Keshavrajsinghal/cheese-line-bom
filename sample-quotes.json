@@ -1,0 +1,136 @@
+{
+  "note": "These quote replies are invented to show how the page compares quotes, drafts a counter-offer and turns an accepted quote into a purchase order. No vendor has been contacted and none of these figures are real offers.",
+  "requirements": [
+    { "key": "ip69k", "label": "IP69K washdown" },
+    { "key": "ip67", "label": "IP67 confirmed in writing" },
+    { "key": "cold", "label": "Rated to operate at 0 C or lower" },
+    { "key": "material", "label": "Stainless or food-plant plastics; survives your cleaning chemicals" },
+    { "key": "hygienic", "label": "Hygienic design: no ledges or exposed fasteners above food, drains" },
+    { "key": "h1", "label": "Food-grade plastics and NSF H1 lubricant on the tray path" },
+    { "key": "fiber", "label": "Reliable with damp molded-fiber trays at 2-4 C" }
+  ],
+  "items": [
+    {
+      "line": "DN-01",
+      "sent_week": 0,
+      "quotes": [
+        {
+          "option": 0,
+          "vendor": "MGS Machine",
+          "ref": "MGS-Q-25-0412",
+          "received_week": 1,
+          "valid_days": 60,
+          "items": [
+            { "desc": "ITD intermittent tray denester, caustic-washdown stainless build, single lane, with tray magazine and HMI", "usd": 38500 },
+            { "desc": "Change parts for your molded-fiber tray", "usd": 4800 }
+          ],
+          "required_options": [
+            { "for": "ip69k", "desc": "IP69K washdown package: sealed motors and IP69K sensors and junction boxes", "usd": 6200 }
+          ],
+          "excluded": [
+            { "desc": "Freight from Maple Grove, MN", "usd": 1800 },
+            { "desc": "Installation and start-up at our plant", "usd": 3500 },
+            { "desc": "Operator training", "usd": 1200 }
+          ],
+          "lead_weeks": 8,
+          "transit_weeks": 1,
+          "lead_note": "From purchase order and approved tray samples",
+          "payment": [
+            { "pct": 40, "when": "with the order" },
+            { "pct": 50, "when": "after the factory acceptance test (FAT)" },
+            { "pct": 10, "when": "after the site acceptance test (SAT)" }
+          ],
+          "warranty": "12 months parts and labour",
+          "fat": "At Maple Grove, MN, included",
+          "freight_terms": "Free carrier at Maple Grove: we arrange and pay freight",
+          "answers": {
+            "ip69k": { "status": "conditional", "text": "Standard build is washdown-rated; IP69K with the washdown package (priced above)." },
+            "ip67": { "status": "yes", "text": "Motors, sensors and enclosures IP67 as standard." },
+            "cold": { "status": "yes", "text": "Rated for 0-40 C; the HMI sits in a heated enclosure, included." },
+            "material": { "status": "yes", "text": "304/316 stainless and hard-coat aluminium. Accepts your cleaning chemical list." },
+            "hygienic": { "status": "yes", "text": "Sloped, self-draining surfaces; open C-channel frame; no exposed threads above the tray path." },
+            "h1": { "status": "yes", "text": "FDA-approved contact parts; NSF H1 grease on all slides." },
+            "fiber": { "status": "yes", "text": "Yes, after a trial with your trays at 3 C (see conditions)." }
+          },
+          "conditions": ["Price assumes a successful trial with 50 of your damp molded-fiber trays at 3 C, run at our plant at no charge."]
+        },
+        {
+          "option": 1,
+          "vendor": "Raque Food Systems",
+          "ref": "RFS-1104",
+          "received_week": 2,
+          "valid_days": 45,
+          "items": [
+            { "desc": "Servo tray dispenser with vacuum pick and tray separators, single lane, IP69K washdown", "usd": 66000 },
+            { "desc": "Tooling for your molded-fiber tray", "usd": 9500 },
+            { "desc": "Installation, start-up and 1 day of training", "usd": 6000 }
+          ],
+          "required_options": [],
+          "excluded": [
+            { "desc": "Freight from Louisville, KY", "usd": 2200 }
+          ],
+          "lead_weeks": 10,
+          "transit_weeks": 1,
+          "lead_note": "From purchase order; tooling made from your tray drawing",
+          "payment": [
+            { "pct": 30, "when": "with the order" },
+            { "pct": 60, "when": "before shipment" },
+            { "pct": 10, "when": "after installation" }
+          ],
+          "warranty": "12 months parts and labour",
+          "fat": "At Louisville, KY, included",
+          "freight_terms": "Ex works Louisville: we arrange and pay freight",
+          "answers": {
+            "ip69k": { "status": "yes", "text": "IP69K washdown construction as standard." },
+            "ip67": { "status": "yes", "text": "All motors and sensors IP67 or better." },
+            "cold": { "status": "yes", "text": "Rated for 0-40 C ambient." },
+            "material": { "status": "yes", "text": "Stainless frame, food-grade acetal guides. Chemical list accepted." },
+            "hygienic": { "status": "yes", "text": "Open-frame hygienic design, tool-free removal of tray guides." },
+            "h1": { "status": "yes", "text": "H1 lubricants throughout." },
+            "fiber": { "status": "yes", "text": "Runs plastic, paper and fiber trays; separators made for your tray." }
+          },
+          "conditions": ["Price held 45 days."]
+        },
+        {
+          "option": 2,
+          "vendor": "QUPAQ",
+          "ref": "QP-2025-0871",
+          "received_week": 2,
+          "valid_days": 30,
+          "items": [
+            { "desc": "ANYTRAY Cleanline Rack Air pneumatic denester", "usd": 19500 },
+            { "desc": "Cleanline tool for your tray", "usd": 3400 }
+          ],
+          "required_options": [],
+          "budgetary": [
+            { "desc": "Low-temperature kit to run at 2-4 C (not yet tested; a budget figure, not a firm price)", "low": 4000, "high": 8000 }
+          ],
+          "excluded": [
+            { "desc": "Air freight, duty and insurance from Denmark", "usd": 2800 },
+            { "desc": "Installation and start-up", "usd": 2000 }
+          ],
+          "lead_weeks": 6,
+          "transit_weeks": 2,
+          "lead_note": "Ex works Denmark; about 2 weeks by air",
+          "payment": [
+            { "pct": 50, "when": "with the order" },
+            { "pct": 50, "when": "before shipment" }
+          ],
+          "warranty": "12 months parts",
+          "fat": "By video from Denmark",
+          "freight_terms": "Ex works Denmark: we arrange and pay freight and duty",
+          "answers": {
+            "ip69k": { "status": "no", "text": "IP65 overall. Some components carry higher ratings, but not the machine." },
+            "ip67": { "status": "no", "text": "IP65 overall; IP67 not offered." },
+            "cold": { "status": "no", "text": "Rated 5-40 C. Operation at 2-4 C only with the untested low-temperature kit." },
+            "material": { "status": "yes", "text": "AISI 304 stainless frame. Chemical resistance not stated." },
+            "hygienic": { "status": "partial", "text": "Smooth, open design; drainage not detailed." },
+            "h1": { "status": "silent", "text": "Not answered." },
+            "fiber": { "status": "partial", "text": "Handles pulp trays; damp trays in the cold not tested." }
+          },
+          "conditions": ["Operation below 5 C is not covered by the warranty.", "Quote valid for 30 days only."]
+        }
+      ]
+    }
+  ]
+}

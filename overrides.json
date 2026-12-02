@@ -1,0 +1,491 @@
+{
+  "_about": "Page-side settings and corrections. The BOM files stay unedited; these are applied in the browser and listed on the page.",
+  "corrections": [
+    {
+      "id": "OF-01",
+      "option_rank": "recommended",
+      "set": {
+        "vendor": "Integrator build: igus (X/Y axes) + Tolomatic (Z) + Kollmorgen (AKMH motors on AKD PROFINET drives, OF-02)",
+        "part_number": "igus ZLW-10 stainless (X, ~2 m stroke) and ZLW-10 or ZLW-1050-ES-FDA (Y); Tolomatic IMA-ST33 (Z); Kollmorgen AKMH stainless motors (size per axis, confirm with Kollmorgen)"
+      },
+      "append_note": "The motors are Kollmorgen AKMH on Kollmorgen AKD PROFINET drives, because the controls are Siemens. The price band is the one estimated for comparable Rockwell motors and has not been re-checked.",
+      "summary": "Uses Kollmorgen AKMH stainless motors on AKD drives that speak PROFINET, the Siemens controller's network. The price has not been re-estimated for these motors."
+    },
+    {
+      "id": "_rfq_count",
+      "summary": "08-bom-final.md says 53 RFQ lines. The JSON marks 54 of 87 lines as RFQ (LW-08 became an RFQ line in pass 4). This page counts live from the JSON; in the default scenario 53 RFQ lines are bought, because the metal detector (I2-05, an RFQ line) is off by default."
+    },
+    {
+      "id": "LW-13",
+      "option_rank": "recommended",
+      "set": {
+        "vendor": "Robot vendor (KUKA for the deltas, Yaskawa for the arms)"
+      },
+      "append_note": "Ask KUKA for its maximum controller-to-robot cable length (not published; ABB's is 30 m).",
+      "summary": "Names KUKA for the delta robots' cables, to match GR-01 and CH-01."
+    },
+    {
+      "id": "SP-05",
+      "option_rank": "recommended",
+      "set": {
+        "vendor": "Robot vendor (KUKA for the delta kit, Yaskawa for the six-axis kit)"
+      },
+      "summary": "Names KUKA for the delta robots' spares kit, to match GR-01 and CH-01."
+    }
+  ],
+  "trial_gated": {
+    "_about": "Lines that would wait for the food trials. Used only when critical_path.assumptions.trials_gate_orders is true; in 09 the trials run alongside the quote round, so nothing waits. The gantry (OF-01, OF-03) handles lidded plates, so it is not trialed.",
+    "categories": [
+      "robot",
+      "robot controller",
+      "gripper"
+    ],
+    "include_ids": [
+      "LW-13"
+    ],
+    "exclude_ids": [
+      "OF-01",
+      "OF-03"
+    ]
+  },
+  "rfq_priorities": [
+    {
+      "key": "lidder",
+      "title": "Lidding machine",
+      "ids": [
+        "LC-01",
+        "LC-03"
+      ],
+      "why": "Custom build with no public lead time. Hinds-Bock custom build; Proseal is the alternative."
+    },
+    {
+      "key": "robots",
+      "title": "Robots (ABB deltas, Yaskawa arms)",
+      "ids": [
+        "GR-01",
+        "GR-02",
+        "AP-01",
+        "AP-02",
+        "CH-01",
+        "CH-02",
+        "LW-13",
+        "SP-05"
+      ],
+      "why": "Largest hardware block. The food trials start at week 0 and run alongside the quote round; robots are ordered when quotes are back."
+    },
+    {
+      "key": "mgs",
+      "title": "MGS feeders and denester",
+      "ids": [
+        "GR-06",
+        "CH-07",
+        "DN-01"
+      ],
+      "why": "Custom builds with no published price, 14-22 week lead. 6-8 weeks of slack."
+    },
+    {
+      "key": "integrator",
+      "title": "Integrator (engineering, FAT, install, SAT, training)",
+      "ids": [
+        "SV-02",
+        "SV-03",
+        "SV-04",
+        "SV-05",
+        "SV-06"
+      ],
+      "why": "Close to half the total and the widest range. Engineering is the next-longest chain."
+    }
+  ],
+  "honesty_note": "Budget estimate, not quotes. About 95% of the cost is AI-estimated from category guides, analogies and published hourly rates; about 2% is copied list prices. Expect the figures to move a lot once quotes come back.",
+  "page_ai_usage": [
+    "This page was built by Claude (AI) from 08-bom-final.json. Totals, scenario effects, the schedule and plates/hr are recomputed in the browser from the BOM lines (model.js); test-model.mjs checks them against the figures in the JSON.",
+    "The confidence badges are assigned by a rule on each selected option's price basis (list price, partly listed, estimated from a cited source, or judgment), not by a person reviewing each price.",
+    "The two data corrections listed below, and the tray-stack cart line (RE-04), were made on the page, not in the BOM files."
+  ],
+  "scenario_short_labels": {
+    "SC-01-A": "12 carts",
+    "SC-01-B": "About 67 carts",
+    "SC-02-A": "In-shift",
+    "SC-02-B": "After the shift",
+    "SC-03-A": "2 arms",
+    "SC-03-B": "1 arm",
+    "SC-04-A": "Buy",
+    "SC-04-B": "Use plant air",
+    "SC-05-A": "Buy",
+    "SC-05-B": "Use a plant room",
+    "SC-06-A": "Use the plant's",
+    "SC-06-B": "Buy",
+    "SC-07-A": "2 deltas",
+    "SC-07-B": "1 delta, kitted trays",
+    "SC-08-A": "Fixed unit",
+    "SC-08-B": "SCARA"
+  },
+  "food_rules": {
+    "_about": "The brief's three rules for parts that touch food. Each line's requirement text is matched to a rule by these patterns (case-insensitive). A rule's status is the worst of its matched requirements.",
+    "rules": [
+      {
+        "key": "food_safe",
+        "label": "Food safe",
+        "hint": "Food-safe materials (FDA food-contact, food-grade plastics, NSF H1 lubricant)",
+        "pattern": "FDA|food[- ]grade|food[- ]safe|food-contact|fatty food|food-plant plastics|NSF H1"
+      },
+      {
+        "key": "ip67",
+        "label": "IP67",
+        "hint": "Sealed against immersion (IP67); for passive parts, survives immersion and jet washing",
+        "pattern": "IP67|immersion"
+      },
+      {
+        "key": "cold",
+        "label": "36-40 F",
+        "hint": "Works at 36-40 F (2-4 C): rated to 0 C or lower, materials stay usable when cold",
+        "pattern": "\\b0 C\\b|2-4 C|below 5 C"
+      }
+    ]
+  },
+  "decision_labels": {
+    "SC-01": "Rack carts",
+    "SC-02": "Tray wash",
+    "SC-03": "Apple robots",
+    "SC-04": "Compressor",
+    "SC-05": "Controller enclosure",
+    "SC-06": "Metal detector",
+    "SC-07": "Cheese robots",
+    "SC-08": "Cracker placer"
+  },
+  "pick_rule": "Picks follow one rule: the cheapest option that fails nothing; if estimated prices are within 20% of each other, the one with more of the three food rules confirmed in writing; then the shorter lead time.",
+  "pick_overrides": [
+    {
+      "key": "kuka-deltas",
+      "ids": [
+        "GR-01",
+        "GR-02",
+        "CH-01",
+        "CH-02"
+      ],
+      "vendor_match": "KUKA",
+      "summary": "KUKA KR 3 D1200 HM for GR-01 and CH-01, with KUKA's software (GR-02, CH-02): the same estimated price as ABB and FANUC, and the only delta with food safe, IP67 and a 0 C rating all in writing.",
+      "reason": "Price tie with ABB and FANUC; the only delta with all three food rules in writing",
+      "rfq_questions": [
+        "Does the HM's 250 mm vertical stroke reach the tray depth?",
+        "IP69K for the whole robot, not only axis 4",
+        "Is the HM in the 2-3 week DELTA Express Pack?",
+        "Maximum controller-to-robot cable length (LW-13)"
+      ],
+      "reason_by_id": {
+        "GR-02": "Software for the KUKA delta picked in GR-01",
+        "CH-02": "Software for the KUKA deltas picked in CH-01"
+      }
+    }
+  ],
+  "pick_notes": {
+    "_about": "Short reasons, taken from the research's own notes, for picks that are not the cheapest option that fails nothing.",
+    "GR-04": "Cheaper Basic set has no written cold or washdown rating for the whole tool",
+    "GR-07": "Only camera with the detail to tell wet grape bunches apart; cheaper ones unproven",
+    "CH-09": "Same camera family as AP-09: one spare part and one software",
+    "LC-03": "Definite scope today; the lidder vendor's own nest is unconfirmed",
+    "OF-02": "Cheaper Rockwell drive doesn't talk to the Siemens controls (MI-01)",
+    "OF-03": "Only gripper with a cold rating and washdown in writing; the cheaper cylinders have neither",
+    "LW-06": "Cheaper options don't fit the larger S7-1500 controller (MI-02)",
+    "LW-08": "Cheaper S7-1200 handles at most 31 networked devices; the line may need 25-45 (MI-02)",
+    "LW-13": "The cheaper standard cable only works if the controllers sit right next to the cold-room wall",
+    "RE-01": "Cheaper composite tool wears out by about 500 trays and makes less consistent trays",
+    "RE-02": "Cheaper composite tool makes less consistent trays and needs replacing at 640 trays",
+    "SP-04": "Matches the production gripper (GR-04)",
+    "SP-05": "Vendor kit covers robot-specific parts; the integrator kit leaves those to vendor lead time",
+    "SV-02": "One integrator carries the integration risk and the legal-manufacturer duties",
+    "SV-04": "One party stays responsible for the whole line",
+    "AP-04": "Kept Piab: multi-bellows cup gives more on the slices; McMaster is the backup",
+    "SP-01": "Matches the production cup (AP-04)",
+    "CH-08": "Kept Datalogic: cheapest reader that needs no change to the trays (ifm needs a tag in every tray)",
+    "I1-02": "Kept SMC: a straight push is gentler on plates with standing apple slices"
+  },
+  "order_vendors": {
+    "_about": "Who each line is bought from or sent an RFQ to on the Order plan tab. Matched in order against the selected option's vendor text (case-insensitive); the first match wins. Unmatched vendors use the text before the first bracket or '+'.",
+    "rules": [
+      [
+        "integrator or conveyor vendor|^integrator|^Integrator build|^Integrator or machine shop",
+        "Custom fabrication (integrator or machine shop)"
+      ],
+      [
+        "^Robot vendor|application labs",
+        "Robot vendors (KUKA and Yaskawa)"
+      ],
+      [
+        "^Yaskawa",
+        "Yaskawa Motoman"
+      ],
+      [
+        "^KUKA",
+        "KUKA Robotics"
+      ],
+      [
+        "^MGS",
+        "MGS Machine"
+      ],
+      [
+        "^Northern Manufacturing",
+        "Northern Manufacturing"
+      ],
+      [
+        "^Schmalz",
+        "Schmalz"
+      ],
+      [
+        "^Cognex",
+        "Cognex"
+      ],
+      [
+        "^Zivid",
+        "Zivid"
+      ],
+      [
+        "^Eriez|^Shaker vendor",
+        "Eriez"
+      ],
+      [
+        "^QC Conveyors",
+        "QC Conveyors"
+      ],
+      [
+        "^LinMot",
+        "LinMot USA"
+      ],
+      [
+        "^Mitsubishi",
+        "Mitsubishi Electric"
+      ],
+      [
+        "^CEIA",
+        "CEIA"
+      ],
+      [
+        "^Hinds-Bock",
+        "Hinds-Bock"
+      ],
+      [
+        "^FOX IV",
+        "FOX IV Technologies"
+      ],
+      [
+        "^Dorner",
+        "Dorner"
+      ],
+      [
+        "^Axelent",
+        "Axelent USA"
+      ],
+      [
+        "^UL 508A",
+        "UL 508A panel shop"
+      ],
+      [
+        "^Destaco",
+        "Destaco"
+      ],
+      [
+        "^Universal Plastics",
+        "Universal Plastics"
+      ],
+      [
+        "^Each machine",
+        "Each machine's vendor (spare kits)"
+      ],
+      [
+        "^Datalogic \\(reader",
+        "Datalogic"
+      ],
+      [
+        "via MotionWorld",
+        "MotionWorld (Piab)"
+      ],
+      [
+        "WebstaurantStore",
+        "WebstaurantStore"
+      ],
+      [
+        "^Assembled from catalog",
+        "Local pneumatics distributor"
+      ],
+      [
+        "AutomationDirect",
+        "AutomationDirect"
+      ],
+      [
+        "^Siemens",
+        "Siemens distributor"
+      ],
+      [
+        "^SMC \\+ ifm",
+        "SMC distributor (integrator assembles)"
+      ],
+      [
+        "Zones",
+        "Zones"
+      ],
+      [
+        "Barcode Factory",
+        "Barcode Factory"
+      ],
+      [
+        "^Banner",
+        "Banner distributor"
+      ],
+      [
+        "Instrumart",
+        "Instrumart"
+      ],
+      [
+        "CompressorWorld",
+        "CompressorWorld"
+      ],
+      [
+        "^Emerson",
+        "Emerson (AVENTICS) distributor"
+      ],
+      [
+        "^Uline",
+        "Uline"
+      ],
+      [
+        "Global Industrial",
+        "Global Industrial"
+      ],
+      [
+        "^Kollmorgen",
+        "Kollmorgen"
+      ]
+    ]
+  },
+  "pick_links": {
+    "_about": "When the reader picks a robot from another vendor, the robot's software line switches to the same vendor if the BOM has that option.",
+    "pairs": [
+      [
+        "GR-01",
+        "GR-02"
+      ],
+      [
+        "CH-01",
+        "CH-02"
+      ],
+      [
+        "AP-01",
+        "AP-02"
+      ]
+    ]
+  },
+  "added_lines": {
+    "_about": "BOM lines added on this page, not in 08-bom-final.json. Each is inserted after the line named in `after` and tagged on the page. test-model.mjs checks the BOM-file figures without them.",
+    "lines": [
+      {
+        "after": "RE-03",
+        "added": "Operator 1 moves tray stacks between staging, the supply aisle and the tray wash (about 10 minutes an hour), so the line needs a cart for them.",
+        "id": "RE-04",
+        "group": "D",
+        "station": "Reusable equipment",
+        "category": "reusable",
+        "component": "Tray-stack cart, stainless, for grape and cheese tray stacks",
+        "bom_qty": 6,
+        "default_qty": 6,
+        "qty_basis": "One 24 x 36 in deck holds a 600 x 400 grape stack plus two 400 x 300 cheese stacks side by side. 2 at the supply aisle (one bringing full stacks, one collecting empties) + 2 at the tray wash + 2 at prep and staging being loaded = 6 (A)",
+        "food_exposure": "food_zone",
+        "optional": false,
+        "diagram_box": "Supply Side",
+        "purpose": "Moves full grape and cheese tray stacks from staging to the supply aisle, and empty stacks to the tray wash",
+        "price_used_usd": { "low": 725, "high": 745 },
+        "extended_default_usd": { "low": 4350, "high": 4470 },
+        "price_used_basis": "selected option",
+        "lead_used_weeks": { "low": 1, "high": 2 },
+        "line_note": "Same Uline stainless platform-truck family as the rack carts (RE-03), so it joins an order Uline already gets.",
+        "open_questions": [],
+        "options": [
+          {
+            "rank": "recommended",
+            "vendor": "Uline",
+            "model": "H-6348 stainless steel platform truck, 24 x 36 in deck, 1,800 lb, polyurethane wheels",
+            "part_number": "H-6348",
+            "unit_price_usd": { "low": 725, "high": 745 },
+            "price_basis": "list",
+            "price_confidence": "high",
+            "price_note": "$745 each, $725 for 2+, on Uline's US page (search-result snapshot, Aug 2026). Confirm at checkout.",
+            "price_source_url": "https://www.uline.com/Product/Detail/H-6348/Platform-Trucks/Stainless-Steel-Platform-Truck-24-x-36",
+            "lead_time_weeks": { "low": 1, "high": 2 },
+            "lead_time_basis": "estimate",
+            "lead_time_note": "Uline stocks this family and ships by ground (estimate from the RE-03 page).",
+            "lead_time_source_url": "",
+            "faster_than_recommended": false,
+            "purchase_path": "buy_online",
+            "purchase_url": "https://www.uline.com/Product/Detail/H-6348/Platform-Trucks/Stainless-Steel-Platform-Truck-24-x-36",
+            "spec_url": "https://www.uline.com/BL_1798/Stainless-Steel-Platform-Trucks",
+            "compliance": [
+              {
+                "requirement": "Stainless or food-plant plastic, washable",
+                "status": "vendor_must_confirm",
+                "evidence": "Same series as H-6237 (RE-03), whose page says 'Corrosion resistant for sanitary and washdown environments' with an all-welded stainless deck. Not checked on the H-6348 page itself."
+              },
+              {
+                "requirement": "Casters for cold, wet floors",
+                "status": "vendor_must_confirm",
+                "evidence": "Polyurethane wheels. The H-6237 page lists 'Performance: 0 - 180 F'; confirm for H-6348."
+              },
+              {
+                "requirement": "Deck fits one 600 x 400 stack plus two 400 x 300 stacks",
+                "status": "confirmed",
+                "evidence": "24 x 36 in = 610 x 914 mm. Grape stack 600 x 400 plus two cheese stacks side by side (600 x 400 together) = 600 x 800 mm."
+              }
+            ],
+            "compliance_overall": "vendor_must_confirm",
+            "why": "Same vendor and cart family as the rack carts (RE-03): one Uline order, one set of spare casters. Deck height and handle mean no lifting stacks off the floor.",
+            "checked": "2026-12-01"
+          },
+          {
+            "rank": "alternative",
+            "vendor": "Uline (Cambro)",
+            "model": "H-10857 Cambro Camdolly, about 25 x 18 x 7 in, plastic",
+            "part_number": "H-10857",
+            "unit_price_usd": { "low": 170, "high": 180 },
+            "price_basis": "list",
+            "price_confidence": "high",
+            "price_note": "$180 each, $170 for 3+, on Uline's page (search-result snapshot). Holds one 600 x 400 footprint, so it needs about twice as many dollies.",
+            "price_source_url": "https://www.uline.com/Product/Detail/H-10857/Kitchen-Supplies/Cambro-Insulated-Transport-Container-Dolly",
+            "lead_time_weeks": { "low": 1, "high": 2 },
+            "lead_time_basis": "estimate",
+            "lead_time_note": "Stock item (estimate).",
+            "lead_time_source_url": "",
+            "faster_than_recommended": false,
+            "purchase_path": "buy_online",
+            "purchase_url": "https://www.uline.com/Product/Detail/H-10857/Kitchen-Supplies/Cambro-Insulated-Transport-Container-Dolly",
+            "spec_url": "https://www.uline.com/Product/Detail/H-10857/Kitchen-Supplies/Cambro-Insulated-Transport-Container-Dolly",
+            "compliance": [
+              {
+                "requirement": "Stainless or food-plant plastic, washable",
+                "status": "vendor_must_confirm",
+                "evidence": "Plastic dolly sold for food transport boxes; NSF listing not checked."
+              },
+              {
+                "requirement": "Deck fits one 600 x 400 stack plus two 400 x 300 stacks",
+                "status": "vendor_must_confirm",
+                "evidence": "About 25 x 18 in (635 x 457 mm): one 600 x 400 footprint only, and sized for Cambro boxes, not these trays."
+              }
+            ],
+            "compliance_overall": "vendor_must_confirm",
+            "why": "Cheapest per unit, but floor-level (operators lift 20-tray stacks from near the floor) and half the capacity.",
+            "checked": "2026-12-01"
+          }
+        ]
+      }
+    ]
+  },
+  "not_in_bom": {
+    "_about": "Supplied by the plant, so not bought for this line. From 06-bom-components.md ('Not in this BOM'), plus parts washing added on this page.",
+    "items": [
+      "The cold room itself",
+      "The plant's power feed",
+      "The tray wash machine",
+      "Parts washing for removable gripper fingers, suction cups and filters (the plant's COP tank or sink; COP = clean-out-of-place, a tank where removed parts are soaked and scrubbed)",
+      "Prep-kitchen equipment",
+      "Food and packaging materials: fiber trays, lids, cracker packs (coder labels are the one exception, SP-07)",
+      "Operating supplies: gloves and cleaning chemicals"
+    ]
+  }
+}

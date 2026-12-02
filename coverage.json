@@ -1,0 +1,59 @@
+{
+  "_about": "Coverage tab: which BOM lines build each box on the Part 1 diagram (../../IM.exclidraw). Boxes are matched to each line's diagram_box text through `match`. `diagram` is the box's first line of text on the diagram, checked by test-coverage.mjs. The plant-supplied list comes from overrides.json (not_in_bom).",
+  "box_fixes": {
+    "GR-08": { "box": "Grapes", "tag": "moved here on this page", "note": "Moved here on this page. The BOM file says \"not on diagram\", but this PC runs the grape camera (GR-07), and every other station's controller sits on its own box." },
+    "X-SC08-01": { "box": "Crackers", "tag": "placed here on this page", "purpose": "Runs the SCARA that places the cracker packs", "note": "Only bought with the SCARA choice. The BOM file gives it no box; it runs the SCARA that replaces CR-02." }
+  },
+  "short_names": {
+    "GR-02": "Robot software and options",
+    "AP-02": "Robot software and options",
+    "CH-02": "Robot software and options",
+    "AP-03": "Overhead mounting frame",
+    "AP-05": "Vacuum set with vacuum switch",
+    "CR-05": "Vacuum set with vacuum switch",
+    "CH-06": "Vacuum set with vacuum switch",
+    "LC-02": "Coder: label printer-applicator",
+    "I2-01": "Overhead camera with side lighting",
+    "I2-05": "Metal detector with locked reject bin",
+    "LW-22": "Heated enclosure for the robot controllers",
+    "SV-03": "FAT at the builder's shop",
+    "SV-05": "SAT at the plant"
+  },
+  "boxes": [
+    { "key": "supply", "label": "Supply side", "diagram": "Supply Side", "match": ["Supply Side"], "note": "Where one operator refills every station from outside the guard" },
+    { "key": "line", "label": "Guarded process line", "diagram": "Guarded Process line (Running at ~2-4 C)", "match": ["Guarded Process line (Running at ~2-4 C)"], "note": "The belt, guards and sensors shared by every station, at 2-4 C" },
+    { "key": "denester", "label": "Tray denester", "diagram": "Tray Denester", "match": ["Tray Denester"], "note": "Drops a tray into each belt pocket, 3.5 s per plate" },
+    { "key": "grapes", "label": "Grapes", "diagram": "Grapes", "match": ["Grapes", "Grape bunch x1"], "note": "Delta arm and soft gripper for grape bunches, 4 s per plate" },
+    { "key": "apples", "label": "Apples", "diagram": "Apples", "match": ["Apples"], "note": "Six-axis arm and vacuum gripper, 10 s per plate (the slowest station)" },
+    { "key": "crackers", "label": "Crackers", "diagram": "Crackers", "match": ["Crackers"], "note": "Fixed pick-and-place unit, 1.8 s per plate" },
+    { "key": "cheese", "label": "Cheese (1-2 bots)", "diagram": "Cheese (1-2 bots)", "match": ["Cheese (1-2 bots)", "Cheese x4"], "note": "Two delta arms with suction cups" },
+    { "key": "insp1", "label": "Inspection + reject, before lid", "diagram": "Inspection + Reject", "match": ["Inspection + Reject (before lid)"], "note": "Checks the open plate before the lid goes on" },
+    { "key": "lidding", "label": "Lidding + coding", "diagram": "Lidding + Coding (print small traceability code)", "match": ["Lidding + Coding"], "note": "Lids each plate and prints a small traceability code, 2.5 s per plate" },
+    { "key": "insp2", "label": "Inspection + reject, after lid", "diagram": "Inspection + Reject", "match": ["Inspection + Reject (after lid)"], "note": "Checks the lid and the code" },
+    { "key": "outfeed", "label": "Outfeed", "diagram": "Outfeed", "match": ["Outfeed"], "note": "Gantry moves finished plates into rack carts" },
+    { "key": "rework1", "label": "Rework table", "diagram": "Rework Table", "match": ["Rework Table"], "note": "Beside the first inspection" },
+    { "key": "rework2", "label": "Rework table 2", "diagram": "Rework Table 2", "match": ["Rework Table 2"], "note": "Beside the second inspection" },
+    { "key": "rack", "label": "Rack swap", "diagram": "Rack swap (have a light beam curtain so a human can replace slots)", "match": ["Rack swap"], "note": "Light curtain so a person can swap carts" }
+  ],
+  "inputs": [
+    { "key": "trays", "label": "Tray stacks", "diagram": "Tray Stacks", "opens": "denester", "note": "Fiber trays come from the plant and load into the DN-01 magazine." },
+    { "key": "grape-bunch", "label": "Grape bunch x1", "diagram": "Grape bunch x1", "opens": "grapes", "note": "Grapes come from the plant, carried in RE-01 pocket trays." },
+    { "key": "apple-slices", "label": "Apple slices x4", "diagram": "Apple Slices x4", "opens": "apples", "note": "Slices come from the plant and go into the AP-06 hopper." },
+    { "key": "cracker-pack", "label": "Cracker pack x1", "diagram": "Cracker Pack x1", "opens": "crackers", "note": "Packs come from the plant and stack in the CR-01 magazine." },
+    { "key": "cheese-wedges", "label": "Cheese x4", "diagram": "Cheese x4", "opens": "cheese", "note": "Wedges come from the plant, carried in RE-02 cheese trays." },
+    { "key": "lids", "label": "Lidding", "diagram": "Lidding", "opens": "lidding", "note": "Lids come from the plant and load into the LC-01 lid magazine." },
+    { "key": "operator", "label": "Human operator", "diagram": "Human operator", "opens": "rework1", "note": "Labour, not bought. Uses the LW-10 screens at both rework tables." }
+  ],
+  "columns": [
+    { "title": "Supply side (inputs)", "items": ["in:trays", "in:grape-bunch", "in:apple-slices", "in:cracker-pack", "in:cheese-wedges", "in:lids", "supply"] },
+    { "title": "Guarded process line, 2-4 C", "items": ["line", "denester", "grapes", "apples", "crackers", "cheese", "insp1", "lidding", "insp2", "outfeed"] },
+    { "title": "Off the line", "items": ["rework1", "in:operator", "rework2", "rack"] }
+  ],
+  "off_groups": [
+    { "title": "Controls and network", "ids": ["LW-08", "LW-06", "LW-11", "LW-12", "LW-13", "LW-22"] },
+    { "title": "Compressed air", "ids": ["LW-21", "LW-14", "LW-15", "LW-16"] },
+    { "title": "Food safety", "ids": ["I2-05"] },
+    { "title": "Spares", "ids": ["SP-05", "SP-06"] },
+    { "title": "Services", "ids": ["SV-01", "SV-02", "SV-03", "SV-04", "SV-05", "SV-06"] }
+  ]
+}

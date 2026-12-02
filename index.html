@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cheese Line Purchasing</title>
+<meta name="description" content="Bill of materials and order plan for the automated airline cheese plate line: what to buy, from whom, at what price and lead time, which RFQs to send first, how much depends on each supplier, the food rules each part must meet, a sample quote comparison that ends in a purchase order draft, and the integration services quoted separately from the parts. The BOM can be filtered by the boxes on the line diagram.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="bar" id="bar">
+  <div class="bar-in">
+    <h1>Cheese plate line</h1>
+    <button type="button" class="link notes-link" data-notes>How this was made</button>
+    <button type="button" class="btn csv" data-action="csv"><span aria-hidden="true">↓</span> CSV</button>
+  </div>
+</header>
+
+<div class="shell">
+<aside class="rail" id="kpis" aria-live="polite" aria-label="Parts and parts delivered"></aside>
+<main class="wrap">
+  <div class="tools">
+    <nav class="tabs" role="tablist" aria-label="Views">
+      <button type="button" role="tab" id="t-bom" data-view="bom" aria-controls="v-bom" aria-selected="true">Bill of materials</button>
+      <button type="button" role="tab" id="t-order" data-view="order" aria-controls="v-order" aria-selected="false">Order plan</button>
+      <button type="button" role="tab" id="t-suppliers" data-view="suppliers" aria-controls="v-suppliers" aria-selected="false">Fewer vendors</button>
+      <button type="button" role="tab" id="t-quotes" data-view="quotes" aria-controls="v-quotes" aria-selected="false">Review quotes <span class="tcnt" title="Items with quotes back (sample)">1</span></button>
+      <button type="button" role="tab" id="t-integration" data-view="integration" aria-controls="v-integration" aria-selected="false">Integration</button>
+    </nav>
+    <input type="search" id="q" placeholder="Search part, vendor or line ID" aria-label="Search the BOM">
+    <select id="sort" aria-label="Sort lines within each station"><option value="">BOM order</option><option value="price_desc">Price, highest first</option><option value="lead_desc">Lead time, longest first</option></select>
+  </div>
+  <section id="v-bom" role="tabpanel" aria-labelledby="t-bom">
+  <div id="bmap"></div>
+  <div class="only" id="only" hidden></div>
+  <div class="blist" id="body"></div>
+  <p class="foot" id="foot"></p>
+  </section>
+  <section id="v-order" role="tabpanel" aria-labelledby="t-order" hidden></section>
+  <section id="v-suppliers" role="tabpanel" aria-labelledby="t-suppliers" hidden></section>
+  <section id="v-quotes" role="tabpanel" aria-labelledby="t-quotes" hidden></section>
+  <section id="v-integration" role="tabpanel" aria-labelledby="t-integration" hidden></section>
+</main>
+</div>
+<div id="drawer" class="drawer" hidden>
+  <div class="dr-back"></div>
+  <div class="dr-panel" role="dialog" aria-modal="true" aria-labelledby="dr-title"></div>
+</div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
