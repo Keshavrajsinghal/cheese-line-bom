@@ -73,10 +73,8 @@ The left rail leads with **Parts** (hardware + spares, $0-3M scale) and **Parts 
 arrives, week 0-30 scale), each with a band, a dashed ghost of the plan after a change, and the change
 vs plan; under them one muted line, "With integration: $A-B · live week C-D". Below 1100px the rail is
 a one-line strip with the same figures. Export CSV saves what the open tab shows (Integration: its
-services, the phase weeks and the integrators asked). "How this was made" in the top bar opens a side
-panel (`#notes=1` opens it directly) with where AI was used and why, the assumptions behind the numbers
-(`data.json` meta.assumptions plus the default design choices), and what the plant supplies
-(`overrides.json` not_in_bom).
+services, the phase weeks and the integrators asked). "Resources Used" in the top bar opens a side
+panel (`#notes=1` opens it directly) listing where AI was used and why.
 
 ## Serve it
 

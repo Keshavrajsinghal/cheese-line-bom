@@ -175,7 +175,7 @@ function readQuoteState() {
   const item = (id) => SQ.items.find((x) => x.line === id);
   const valid = (id, i) => !!item(id) && Number.isInteger(i) && i >= 0 && i < item(id).quotes.length;
   state.quote = item(h.get("quote")) ? h.get("quote") : null;
-  state.notes = h.get("notes") === "1"; // "How this was made" panel
+  state.notes = h.get("notes") === "1"; // "Resources Used" panel
   state.alt = !state.quote && DATA.lines.some((l) => l.id === h.get("alt")) ? h.get("alt") : null;
   state.move = !state.quote && !state.alt ? h.get("move") : null; // checked against the moves on screen when drawn
   // RFQs sent per line and option: sent=DN-01:0,DN-01:1 (all at week 0). An old key without an option
@@ -1945,7 +1945,7 @@ function renderQuotes() {
     <p class="foot">How quotes are compared: the comparable total adds everything the quote leaves out (our estimate) and any paid add-on needed to meet a requirement, and subtracts BOM lines the quote makes unnecessary. Go-live is recalculated with each quote's lead time plus shipping.</p>`;
 }
 
-// ---------- "How this was made" panel ----------
+// ---------- "Resources Used" panel ----------
 /** Where AI was used and why (wording approved by the author; shown as written). */
 const AI_USE = [
   ["Turning the design into a parts list.", "I gave AI my process description, my Part 1 document and the line diagram, and had it draft the full bill of materials, station by station. I then checked the list against the diagram to make sure every box was covered."],
@@ -1957,30 +1957,10 @@ const AI_USE = [
   ["Learning the procurement workflow.", "I used AI to understand how a buyer actually works: RFQs, purchase orders, factory and site acceptance tests, competing bids. That shaped the page, for example keeping integration services separate from the bill of materials."],
   ["Building the webpage.", "I used AI as a coding tool to build the page and kept iterating on the design to make it intuitive for a buyer. The sample quotes are clearly labelled as invented; no vendor was contacted."],
 ];
-/** An assumption as a reader sees it: the research's working asides in brackets are left out. */
-const plainAssumption = (t) => t.replace(/\s*\((?:caterer question|already priced)[^)]*\)/g, "");
-
 function notesHtml() {
-  const list = (xs) => `<ul class="nt-list">${xs.map((x) => `<li>${x}</li>`).join("")}</ul>`;
-  const choices = DATA.scenarios.map((sc) => {
-    const d = sc.options.find((o) => o.id === sc.default);
-    return `${esc(OVR.decision_labels?.[sc.id] ?? sc.question)}: ${esc(lcFirst(d.label))}`;
-  });
-  const closing = OVR.honesty_note
-    ? `${esc(OVR.honesty_note)} The sample quotes on Review quotes are invented; no vendor was contacted.`
-    : "All prices are budget estimates, not quotes. The sample quotes on Review quotes are invented; no vendor was contacted.";
-  return `<div class="dr-head"><div><h2 id="dr-title">How this was made</h2><small>Where AI was used, what the numbers assume, and what the plant supplies</small></div><button type="button" class="btn" data-qclose>Close</button></div>
-    <div class="nt">
-      <h3>How I used AI</h3>
-      ${list(AI_USE.map(([lead, text]) => `<b>${esc(lead)}</b> ${esc(text)}`))}
-      <h3>Assumptions behind the numbers</h3>
-      ${list((DATA.meta.assumptions ?? []).map((a) => esc(plainAssumption(a))))}
-      <p class="nt-sub">Design choices in the default plan; each can be changed on the bill of materials:</p>
-      ${list(choices)}
-      <h3>Not in this BOM: supplied by the plant</h3>
-      ${list((OVR.not_in_bom?.items ?? []).map(esc))}
-      <p class="nt-foot">${closing}</p>
-    </div>`;
+  const items = AI_USE.map(([lead, text]) => `<li><b>${esc(lead)}</b> ${esc(text)}</li>`).join("");
+  return `<div class="dr-head"><div><h2 id="dr-title">Resources Used</h2></div><button type="button" class="btn" data-qclose>Close</button></div>
+    <div class="nt"><ul class="nt-list">${items}</ul></div>`;
 }
 
 // ---------- side panel ----------
