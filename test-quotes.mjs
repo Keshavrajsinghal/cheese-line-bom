@@ -22,6 +22,8 @@ for (const item of SQ.items) {
   const line = D.lines.find((l) => l.id === item.line);
   check(`${item.line}: line exists and is quoted`, !!line && base.rows.find((r) => r.id === item.line)?.path === "rfq");
   check(`${item.line}: every quote points at a pickable option`, item.quotes.every((q) => pickable(line, q.option)));
+  // Accepting a quote picks its option, so the PO's vendor is that option's vendor: it must be the quoting vendor's own.
+  check(`${item.line}: every quote points at its own vendor's option`, item.quotes.every((q) => line.options[q.option].vendor.startsWith(q.vendor.split(" ")[0])), item.quotes.map((q) => `${q.vendor} -> ${line.options[q.option].vendor.slice(0, 24)}`).join("; "));
   check(
     `${item.line}: every quote answers every requirement`,
     item.quotes.every((q) => SQ.requirements.every((r) => q.answers[r.key])),

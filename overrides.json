@@ -5,11 +5,11 @@
       "id": "OF-01",
       "option_rank": "recommended",
       "set": {
-        "vendor": "Integrator build: igus (X/Y axes) + Tolomatic (Z) + Kollmorgen (AKMH motors on AKD PROFINET drives, OF-02)",
-        "part_number": "igus ZLW-10 stainless (X, ~2 m stroke) and ZLW-10 or ZLW-1050-ES-FDA (Y); Tolomatic IMA-ST33 (Z); Kollmorgen AKMH stainless motors (size per axis, confirm with Kollmorgen)"
+        "vendor": "Integrator build: igus (X/Y axes) + stainless clean-design cylinder (Z) + Kollmorgen (AKMH motors on AKD PROFINET drives, OF-02)",
+        "part_number": "igus ZLW-10 stainless (X) and ZLW-10 or ZLW-1050-ES-FDA (Y); stainless clean-design cylinder for Z (Festo CRDSNU-B, Bimba stainless or Norgren stainless ISO); Kollmorgen AKMH stainless motors"
       },
       "append_note": "The motors are Kollmorgen AKMH on Kollmorgen AKD PROFINET drives, because the controls are Siemens. The price band is the one estimated for comparable Rockwell motors and has not been re-checked.",
-      "summary": "Uses Kollmorgen AKMH stainless motors on AKD drives that speak PROFINET, the Siemens controller's network. The price has not been re-estimated for these motors."
+      "summary": "Uses Kollmorgen AKMH stainless motors on AKD drives that speak PROFINET, the Siemens controller's network, for the two servo axes (X/Y); Z is air-driven after the BOM item review."
     },
     {
       "id": "_rfq_count",
@@ -19,18 +19,18 @@
       "id": "LW-13",
       "option_rank": "recommended",
       "set": {
-        "vendor": "Robot vendor (KUKA for the deltas, Yaskawa for the arms)"
+        "vendor": "Robot vendor (KUKA for the delta, Yaskawa for the arm)"
       },
-      "append_note": "Ask KUKA for its maximum controller-to-robot cable length (not published; ABB's is 30 m).",
-      "summary": "Names KUKA for the delta robots' cables, to match GR-01 and CH-01."
+      "append_note": "Ask KUKA and Yaskawa for their maximum controller-to-robot cable lengths (not published).",
+      "summary": "Names KUKA for the delta robot's cable, to match GR-01 (one delta since the line redesign)."
     },
     {
       "id": "SP-05",
       "option_rank": "recommended",
       "set": {
-        "vendor": "Robot vendor (KUKA for the delta kit, Yaskawa for the six-axis kit)"
+        "vendor": "Robot vendor (KUKA for the delta kit, Yaskawa for the six-axis arm kit)"
       },
-      "summary": "Names KUKA for the delta robots' spares kit, to match GR-01 and CH-01."
+      "summary": "One kit per robot since the line redesign: KUKA quotes the delta's kit and Yaskawa the six-axis arm's, so this line goes in the RFQ to both robot vendors."
     }
   ],
   "trial_gated": {
@@ -56,11 +56,11 @@
         "LC-01",
         "LC-03"
       ],
-      "why": "Custom build with no public lead time. Hinds-Bock custom build; Proseal is the alternative."
+      "why": "Standard lidder adapted to our tray, with no public lead time. Hinds-Bock and 1-2 other lidder makers are asked; a custom build is the fallback."
     },
     {
       "key": "robots",
-      "title": "Robots (ABB deltas, Yaskawa arms)",
+      "title": "Robots (KUKA delta, Yaskawa arm)",
       "ids": [
         "GR-01",
         "GR-02",
@@ -75,13 +75,13 @@
     },
     {
       "key": "mgs",
-      "title": "MGS feeders and denester",
+      "title": "Kit-tray lane and the used denester",
       "ids": [
         "GR-06",
         "CH-07",
         "DN-01"
       ],
-      "why": "Custom builds with no published price, 14-22 week lead. 6-8 weeks of slack."
+      "why": "A shop-built gravity lane for the kit trays (line redesign, 15) and a rebuilt used denester, neither with a published price. 6-10 week lead (09; not yet re-checked for the used machine or the lane). CH-07 returns only with the separate-cheese-delta choice (SC-07-A)."
     },
     {
       "key": "integrator",
@@ -150,7 +150,7 @@
     "SC-04": "Compressor",
     "SC-05": "Controller enclosure",
     "SC-06": "Metal detector",
-    "SC-07": "Cheese robots",
+    "SC-07": "Grape and cheese robots",
     "SC-08": "Cracker placer"
   },
   "pick_rule": "Picks follow one rule: the cheapest option that fails nothing; if estimated prices are within 20% of each other, the one with more of the three food rules confirmed in writing; then the shorter lead time.",
@@ -164,10 +164,11 @@
         "CH-02"
       ],
       "vendor_match": "KUKA",
-      "summary": "KUKA KR 3 D1200 HM for GR-01 and CH-01, with KUKA's software (GR-02, CH-02): the same estimated price as ABB and FANUC, and the only delta with food safe, IP67 and a 0 C rating all in writing.",
-      "reason": "Price tie with ABB and FANUC; the only delta with all three food rules in writing",
+      "summary": "KUKA KR 3 D1200 HM for the grape-and-cheese delta (GR-01), with KUKA's software (GR-02); CH-01 and CH-02 follow only if a separate cheese delta comes back: about half the ABB and FANUC estimate at the BOM item review's benchmark ($30-50k), and the only delta with food safe, IP67 and a 0 C rating all in writing.",
+      "reason": "Cheapest delta at the review's benchmark; the only delta with all three food rules in writing",
       "rfq_questions": [
-        "Does the HM's 250 mm vertical stroke reach the tray depth?",
+        "Payload and cycle time with the combined grape-and-cheese tool: about 0.9-2.8 kg against the 3 kg rating, 5 picks in about 10.6 s per plate",
+        "Does the HM's 250 mm vertical stroke reach the kit-tray depth?",
         "IP69K for the whole robot, not only axis 4",
         "Is the HM in the 2-3 week DELTA Express Pack?",
         "Maximum controller-to-robot cable length (LW-13)"
@@ -181,18 +182,15 @@
   "pick_notes": {
     "_about": "Short reasons, taken from the research's own notes, for picks that are not the cheapest option that fails nothing.",
     "GR-04": "Cheaper Basic set has no written cold or washdown rating for the whole tool",
-    "GR-07": "Only camera with the detail to tell wet grape bunches apart; cheaper ones unproven",
     "CH-09": "Same camera family as AP-09: one spare part and one software",
-    "LC-03": "Definite scope today; the lidder vendor's own nest is unconfirmed",
+    "LC-03": "Low end assumes the lidder's own tray carrier locates the tray; our adapted fixture is the fallback",
     "OF-02": "Cheaper Rockwell drive doesn't talk to the Siemens controls (MI-01)",
-    "OF-03": "Only gripper with a cold rating and washdown in writing; the cheaper cylinders have neither",
     "LW-06": "Cheaper options don't fit the larger S7-1500 controller (MI-02)",
     "LW-08": "Cheaper S7-1200 handles at most 31 networked devices; the line may need 25-45 (MI-02)",
     "LW-13": "The cheaper standard cable only works if the controllers sit right next to the cold-room wall",
-    "RE-01": "Cheaper composite tool wears out by about 500 trays and makes less consistent trays",
     "RE-02": "Cheaper composite tool makes less consistent trays and needs replacing at 640 trays",
     "SP-04": "Matches the production gripper (GR-04)",
-    "SP-05": "Vendor kit covers robot-specific parts; the integrator kit leaves those to vendor lead time",
+    "SP-05": "A vendor kit for each robot, since each is the only robot at its station: KUKA for the delta, Yaskawa for the arm",
     "SV-02": "One integrator carries the integration risk and the legal-manufacturer duties",
     "SV-04": "One party stays responsible for the whole line",
     "AP-04": "Kept Piab: multi-bellows cup gives more on the slices; McMaster is the backup",
@@ -384,19 +382,19 @@
         "group": "D",
         "station": "Reusable equipment",
         "category": "reusable",
-        "component": "Tray-stack cart, stainless, for grape and cheese tray stacks",
+        "component": "Tray-stack cart, stainless, for kit-tray stacks",
         "bom_qty": 6,
         "default_qty": 6,
-        "qty_basis": "One 24 x 36 in deck holds a 600 x 400 grape stack plus two 400 x 300 cheese stacks side by side. 2 at the supply aisle (one bringing full stacks, one collecting empties) + 2 at the tray wash + 2 at prep and staging being loaded = 6 (A)",
+        "qty_basis": "One 24 x 36 in deck holds two 600 x 400 kit-tray stacks side by side (line redesign, 15). 2 at the supply aisle (one bringing full stacks, one collecting empties) + 2 at the tray wash + 2 at prep and staging being loaded = 6 (A)",
         "food_exposure": "food_zone",
         "optional": false,
         "diagram_box": "Supply Side",
-        "purpose": "Moves full grape and cheese tray stacks from staging to the supply aisle, and empty stacks to the tray wash",
+        "purpose": "Moves full kit-tray stacks from staging to the supply aisle, and empty stacks to the tray wash",
         "price_used_usd": { "low": 725, "high": 745 },
         "extended_default_usd": { "low": 4350, "high": 4470 },
         "price_used_basis": "selected option",
         "lead_used_weeks": { "low": 1, "high": 2 },
-        "line_note": "Same Uline stainless platform-truck family as the rack carts (RE-03), so it joins an order Uline already gets.",
+        "line_note": "Same Uline stainless platform-truck family as the fallback rack carts (RE-03). The BOM item review uses the caterer's own carts if they match, so this is a separate small Uline order.",
         "open_questions": [],
         "options": [
           {
@@ -429,9 +427,9 @@
                 "evidence": "Polyurethane wheels. The H-6237 page lists 'Performance: 0 - 180 F'; confirm for H-6348."
               },
               {
-                "requirement": "Deck fits one 600 x 400 stack plus two 400 x 300 stacks",
+                "requirement": "Deck fits two 600 x 400 kit-tray stacks",
                 "status": "confirmed",
-                "evidence": "24 x 36 in = 610 x 914 mm. Grape stack 600 x 400 plus two cheese stacks side by side (600 x 400 together) = 600 x 800 mm."
+                "evidence": "24 x 36 in = 610 x 914 mm. Two 600 x 400 kit-tray stacks side by side = 600 x 800 mm."
               }
             ],
             "compliance_overall": "vendor_must_confirm",
@@ -463,7 +461,7 @@
                 "evidence": "Plastic dolly sold for food transport boxes; NSF listing not checked."
               },
               {
-                "requirement": "Deck fits one 600 x 400 stack plus two 400 x 300 stacks",
+                "requirement": "Deck fits two 600 x 400 kit-tray stacks",
                 "status": "vendor_must_confirm",
                 "evidence": "About 25 x 18 in (635 x 457 mm): one 600 x 400 footprint only, and sized for Cambro boxes, not these trays."
               }
@@ -484,7 +482,7 @@
       "The tray wash machine",
       "Parts washing for removable gripper fingers, suction cups and filters (the plant's COP tank or sink; COP = clean-out-of-place, a tank where removed parts are soaked and scrubbed)",
       "Prep-kitchen equipment",
-      "Food and packaging materials: fiber trays, lids, cracker packs (coder labels are the one exception, SP-07)",
+      "Food and packaging materials: fiber trays, lids, cracker packs (the lid coder's ink cartridges are the one exception, SP-07)",
       "Operating supplies: gloves and cleaning chemicals"
     ]
   }

@@ -14,6 +14,33 @@ export function shortName(row, cfg) {
   return head.split(" ").length > 1 ? head : c;
 }
 
+/**
+ * The two maps: "new" is the line after the redesign (15-line-redesign, Package B), "orig" the Part 1
+ * diagram as first designed. They share the page fixes, short names and off-diagram groups.
+ */
+export const LAYOUTS = ["new", "orig"];
+export const layoutCfg = (cfg, layout) => (layout === "orig" ? cfg : { ...cfg, ...cfg.redesign });
+
+/** A line the redesign removed (quantity now 0) or added (no earlier version), from its `redesign` block in 08. */
+export const removedByRedesign = (line) => !!line.redesign?.before && line.default_qty === 0;
+export const addedByRedesign = (line) => !!line.redesign && line.redesign.before === null;
+/**
+ * A line in the original design that is no longer bought: removed by the line-by-line review (I1-02, I2-03, ...)
+ * or by the redesign. Every non-optional line at quantity 0 was bought in the original BOM (08 pre-review);
+ * optional lines (the I2-05 metal detector) were never bought by default.
+ */
+export const removedSinceOriginal = (line) => line.default_qty === 0 && !line.optional;
+
+/**
+ * Rows each map shows. The new map shows the line as it is now: it leaves out lines that aren't bought, unless
+ * they are optional, and brings back any a design choice buys again (SC-07-A, the cheese delta). The original
+ * map leaves out lines the redesign added.
+ */
+export function layoutRows(rows, layout) {
+  if (layout === "orig") return rows.filter((r) => !addedByRedesign(r.line));
+  return rows.filter((r) => r.qty > 0 || r.line.optional);
+}
+
 /** The diagram_box text for a row, after the page's fixes. */
 export const boxText = (row, cfg) => cfg.box_fixes?.[row.id]?.box ?? row.line.diagram_box ?? "";
 

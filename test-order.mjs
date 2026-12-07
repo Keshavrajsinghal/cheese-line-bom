@@ -1,10 +1,10 @@
 // Checks for order.js: every bought part lands in exactly one group, group totals add up to the
-// parts total, services stay out (they go in the integrator RFQ), and order-by weeks are sane. Run: node page/dashboard/test-order.mjs
+// parts total, services stay out (integration is quoted apart, not on the page), and order-by weeks are sane. Run: node page/dashboard/test-order.mjs
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { applyCorrections, compute, defaultSelection, isPart } from "./model.js";
-import { buildOrderPlan, integrationDraft, linkedIds, packetRows, rfqDraft, sentKey, sentStatus, servicesGroup, swapConfirm, vendorName } from "./order.js";
+import { buildOrderPlan, linkedIds, packetRows, rfqDraft, sentKey, sentStatus, swapConfirm, vendorName } from "./order.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const data = JSON.parse(readFileSync(join(here, "data.json"), "utf8"));
@@ -51,50 +51,46 @@ check("custom-built parts go to custom fabrication, not an integrator", ["OF-01"
 const messy = [...plan.rfq.groups, ...plan.buy.groups].filter((g) => !(ovr.order_vendors.rules ?? []).some(([, n]) => n === g.name) && /[(+]| via /i.test(g.name));
 check("every group name is clean", messy.length === 0, messy.map((g) => g.name).join(", "));
 check("shared robot lines are grouped under a clear label", plan.rfq.groups.some((g) => g.name === "Robot vendors (KUKA and Yaskawa)") && !plan.rfq.groups.some((g) => /split per robot/.test(g.name)));
+// SP-05 holds a kit for each robot (KUKA delta, Yaskawa arm): it goes to both robot vendors, not to KUKA alone.
+const groupOf = (id) => plan.rfq.groups.find((g) => g.lines.some((l) => l.row.id === id))?.name;
+check("SP-05 robot spares go to both robot vendors", groupOf("SP-05") === "Robot vendors (KUKA and Yaskawa)" && groupOf("LW-13") === groupOf("SP-05"), groupOf("SP-05"));
 check("vendorName fallback", vendorName("Acme Corp (Ohio) + others", []) === "Acme Corp");
 
 // Per-line RFQ status and an RFQ for some of a vendor's lines.
 const asked = buildOrderPlan(res, ovr, (row) => ({ asks: (row.option.compliance ?? []).filter((c) => c.status === "vendor_must_confirm").map((c) => c.requirement) }));
-const mgs = asked.rfq.groups.find((g) => g.lines.some((l) => l.row.id === "DN-01"));
+const mgs = asked.rfq.groups.find((g) => g.lines.some((l) => l.row.id === "GR-06"));
 const s0 = sentStatus(mgs, {});
-const s1 = sentStatus(mgs, { [sentKey("DN-01", 0)]: 0 });
+const s1 = sentStatus(mgs, { [sentKey("GR-06", 0)]: 0 });
 const s2 = sentStatus(mgs, Object.fromEntries(mgs.lines.map((l) => [sentKey(l.row.id, l.row.optIndex), 0])));
 check("sent status: none, some, all", s0.none && !s0.all && s1.sent === 1 && !s1.all && s1.total === mgs.lines.length && s2.all, `${mgs.name}: ${s1.sent} of ${s1.total}`);
 check("lines of other vendors don't count as sent", sentStatus(mgs, { [sentKey("LC-01", 0)]: 0 }).none);
 const pairs = ovr.pick_links?.pairs ?? [];
 const yas = asked.rfq.groups.find((g) => g.lines.some((l) => l.row.id === "AP-01"));
 check("requesting a robot also ticks its software line", linkedIds("AP-01", yas, pairs).join() === "AP-01,AP-02");
-check("a line with no link is ticked on its own", linkedIds("DN-01", mgs, pairs).join() === "DN-01");
-const one = rfqDraft(mgs, ["DN-01"], { quoteWeeks: 4 });
+check("a line with no link is ticked on its own", linkedIds("GR-06", mgs, pairs).join() === "GR-06");
+const one = rfqDraft(mgs, ["GR-06"], { quoteWeeks: 4 });
 const all = rfqDraft(mgs, mgs.lines.map((l) => l.row.id), { quoteWeeks: 4 });
 const nameOf = (id) => mgs.lines.find((l) => l.row.id === id).row.line.component;
-check("one-line RFQ: subject says 1 item and lists only that line", /: 1 item for/.test(one.subject) && one.body.includes(`1. ${nameOf("DN-01")}`) && !/^2\. /m.test(one.body));
-check("one-line RFQ asks only about that line", one.asks.length > 0 && one.asks.every((x) => x.id === "DN-01"));
+check("one-line RFQ: subject says 1 item and lists only that line", /: 1 item for/.test(one.subject) && one.body.includes(`1. ${nameOf("GR-06")}`) && !/^2\. /m.test(one.body));
+check("one-line RFQ asks only about that line", one.asks.length > 0 && one.asks.every((x) => x.id === "GR-06"));
 check("full RFQ lists every line", all.subject.includes(`${mgs.lines.length} items`) && mgs.lines.every((l) => all.body.includes(l.row.line.component)));
 const off = new Set([one.asks[0].key]);
-check("an unticked ask leaves the body", !rfqDraft(mgs, ["DN-01"], { off }).body.includes(one.asks[0].text) && one.body.includes(one.asks[0].text));
+check("an unticked ask leaves the body", !rfqDraft(mgs, ["GR-06"], { off }).body.includes(one.asks[0].text) && one.body.includes(one.asks[0].text));
 // The email never shows our line IDs: items are numbered, each with its own "please confirm" line.
 const ids = mgs.lines.map((l) => l.row.id);
 const two = rfqDraft(mgs, ids.slice(1), { quoteWeeks: 4 });
 check("no BOM line IDs anywhere in the email", ![one, two, all].some((d) => mgs.lines.some((l) => d.body.includes(l.row.id) || d.subject.includes(l.row.id))));
-check("items are numbered 1..n for the ticked lines only", /^1\. /m.test(two.body) && /^2\. /m.test(two.body) && !/^3\. /m.test(two.body));
+const nTicked = ids.length - 1;
+check("items are numbered 1..n for the ticked lines only", nTicked > 0 && Array.from({ length: nTicked }, (_, i) => new RegExp(`^${i + 1}\\. `, "m").test(two.body)).every(Boolean) && !new RegExp(`^${nTicked + 1}\\. `, "m").test(two.body));
 const confirmCount = (d) => (d.body.match(/Please confirm in writing for this item:/g) ?? []).length;
 check("asks sit under their own item, only for ticked lines", confirmCount(two) === mgs.lines.slice(1).filter((l) => l.asks.length).length && two.asks.every((x) => ids.slice(1).includes(x.id)));
-const edited = one.body.replace("Hello MGS Machine,", "Hi team,");
-const swapped = swapConfirm(edited, rfqDraft(mgs, ["DN-01"], { off }).confirm);
+const edited = one.body.replace(/^Hello [^,\n]+,/m, "Hi team,");
+const swapped = swapConfirm(edited, rfqDraft(mgs, ["GR-06"], { off }).confirm);
 check("unticking an ask keeps the buyer's edits and swaps only that item's confirm line", swapped.startsWith("Hi team,") && !swapped.includes(one.asks[0].text) && swapped.includes(one.asks[1]?.text ?? ""));
-const pk = packetRows(mgs, ["DN-01"]);
-check("packet CSV: our_ref column, ticked lines only, no budget", pk[0].includes("our_ref") && pk.length === 2 && pk[1][1] === "DN-01" && !pk[0].some((h) => /usd|price|budget/.test(h)));
+const pk = packetRows(mgs, ["GR-06"]);
+check("packet CSV: our_ref column, ticked lines only, no budget", pk[0].includes("our_ref") && pk.length === 2 && pk[1][1] === "GR-06" && !pk[0].some((h) => /usd|price|budget/.test(h)));
 
-// Integrator RFQ: every services line in one group, one turnkey email with the schedule, no line IDs.
-const sg = servicesGroup(res, (row) => ({ asks: [] }));
-const svIds = res.rows.filter((x) => x.qty > 0 && !isPart(x)).map((x) => x.id);
-check("services group holds every services line", sg.lines.map((l) => l.row.id).join() === svIds.join() && svIds.length === 6, svIds.join(" "));
-check("services group total = services total", Math.abs(sg.total.low - res.totals.services.low) < 1 && Math.abs(sg.total.high - res.totals.services.high) < 1);
-const idraft = integrationDraft(sg, { quoteWeeks: 2, partsBy: "9-12", phases: ["assembly and debug 4-8 weeks", "go-live by week 21-36"] });
-check("integrator RFQ: placeholder greeting, turnkey, schedule, no line IDs", idraft.body.startsWith("Hello [integrator name],") && /turnkey/.test(idraft.subject) && idraft.body.includes("parts delivered to your shop by week 9-12, assembly and debug 4-8 weeks, go-live by week 21-36") && !svIds.some((id) => idraft.body.includes(id)));
-check("integrator RFQ: one numbered item per services line, scope not model, no qty", /^6\. /m.test(idraft.body) && !/^7\. /m.test(idraft.body) && /Scope: /.test(idraft.body) && !/Model: /.test(idraft.body) && !/, qty \d/.test(idraft.body));
-check("quote time reads '1 week', not '1 weeks'", rfqDraft(mgs, ["DN-01"], { quoteWeeks: 1 }).body.includes("within 1 week.") && idraft.body.includes("within 2 weeks."));
+check("quote time reads '1 week', not '1 weeks'", rfqDraft(mgs, ["GR-06"], { quoteWeeks: 1 }).body.includes("within 1 week.") && rfqDraft(mgs, ["GR-06"], { quoteWeeks: 2 }).body.includes("within 2 weeks."));
 
 console.log(failed ? `\n${failed} check(s) failed` : "\nall checks passed");
 process.exit(failed ? 1 : 0);

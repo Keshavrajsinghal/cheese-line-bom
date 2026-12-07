@@ -25,7 +25,7 @@ const def = defaultSelection(data);
 const base = compute(data, overrides, def);
 const td = data.totals_default;
 
-check("87 BOM lines", base.rows.length === 87, `${base.rows.length}`);
+check("88 BOM lines", base.rows.length === 88, `${base.rows.length}`);
 check("hardware total", near(base.totals.hardware.low, td.hardware_usd.low, 5) && near(base.totals.hardware.high, td.hardware_usd.high, 5), `${fmt(base.totals.hardware)} vs ${fmt(td.hardware_usd)}`);
 check("spares total", near(base.totals.spares.low, td.spares_usd.low, 5) && near(base.totals.spares.high, td.spares_usd.high, 5), `${fmt(base.totals.spares)} vs ${fmt(td.spares_usd)}`);
 check("services total", near(base.totals.services.low, td.services_usd.low) && near(base.totals.services.high, td.services_usd.high), fmt(base.totals.services));
@@ -79,7 +79,7 @@ check("total = parts + services", near(base.totals.total.low, sum(base.totals.pa
   check("parts delivered = last delivery per case", pd.low === base.schedule.low.lastDelivery && pd.high === base.schedule.high.lastDelivery && pd.low === cp.last_delivery_week.low && pd.high === cp.last_delivery_week.high, `week ${pd.low}-${pd.high}`);
   const after = (i) => a.assembly_debug_weeks[i] + a.fat_weeks[i] + a.ship_install_weeks[i] + a.sat_weeks[i];
   check("go-live = parts delivered + assembly + FAT + ship/install + SAT", base.schedule.goLive.low === pd.low + after(0) && base.schedule.goLive.high === pd.high + after(1), `${pd.low}+${after(0)}, ${pd.high}+${after(1)}`);
-  const late = compute(data, overrides, def, { "RE-01": 1 });
+  const late = compute(data, overrides, def, { "RE-01": 2 });
   const moved = late.schedule.partsDelivered.high - pd.high;
   check("a later part moves parts delivered and go-live by the same weeks", moved > 0 && late.schedule.goLive.high - base.schedule.goLive.high === moved, `+${moved} wk`);
 }
@@ -92,7 +92,7 @@ check("total = parts + services", near(base.totals.total.low, sum(base.totals.pa
   check(`fast case: ${lo.tied.length} lines tie at week ${lo.lastDelivery}, none named, so no single setter`, lo.tied.length > 1 && !lo.tied.some((x) => x.id === named) && lo.setBy === null, lo.tied.map((x) => x.id).join(" "));
   check("tied lines all arrive at the last delivery and none later", lo.tied.every((x) => x.arrives === lo.lastDelivery) && lo.items.every((x) => x.arrives <= lo.lastDelivery));
   // A pick that makes one line arrive alone last: that line sets it, named or not.
-  const alone = compute(data, overrides, def, { "RE-01": 1 });
+  const alone = compute(data, overrides, def, { "RE-01": 2 });
   check("a single latest line sets the last delivery", alone.schedule.high.tied.length === 1 && alone.schedule.high.setBy?.id === "RE-01");
   // Named line not tied: with the named line removed from 09's text, the slow-case tie has no setter.
   const unnamed = compute({ ...data, critical_path: { ...cp, sets_go_live: "" } }, overrides, def);
@@ -128,14 +128,16 @@ for (const combo of data.throughput_model.combinations_checked ?? []) {
   check(`combo ${combo.options.join("+")} plates/hr`, Math.round(res.throughput.good) === combo.good_per_hr, `${res.throughput.good.toFixed(1)} vs ${combo.good_per_hr}`);
 }
 
-// Confidence tiers (from the sibling note: 21 / 12 / 27 / 27)
+// Confidence tiers (sibling note: 21 / 12 / 27 / 27 before the BOM item review; the review's new picks for
+// GR-07, I1-01, LW-01, LW-10, LW-14, LW-21, RE-03 and SP-07 are judgment-priced until quoted, so 18 / 11 / 23 / 35; the line
+// redesign (15) adds OF-06 and new first options for GR-06, AP-03 and RE-01, all judgment-priced: 18 / 11 / 21 / 38 now)
 const counts = Object.fromEntries(TIERS.map((t) => [t.key, base.rows.filter((x) => x.tier === t.key).length]));
-check("tier counts", counts.list === 21 && counts.partial === 12 && counts.anchored === 27 && counts.judgment === 27, JSON.stringify(counts));
+check("tier counts", counts.list === 18 && counts.partial === 11 && counts.anchored === 21 && counts.judgment === 38, JSON.stringify(counts));
 for (const t of TIERS) {
   const v = base.byTier.get(t.key);
   console.log(`     ${t.label}: ${fmt(v)} (${((v.low / base.totals.total.low) * 100).toFixed(1)}% / ${((v.high / base.totals.total.high) * 100).toFixed(1)}%)`);
 }
-check("RFQ lines (all 87)", data.lines.filter((l) => l.options[0].purchase_path === "rfq").length === 54);
+check("RFQ lines (all 88)", data.lines.filter((l) => l.options[0].purchase_path === "rfq").length === 53);
 console.log(`     RFQ lines bought by default: ${base.rfqCount} of ${base.boughtCount}`);
 check("OF-01 corrected", !base.rows.find((x) => x.id === "OF-01").option.vendor.includes("Rockwell"));
 
@@ -169,6 +171,14 @@ check("re-picks keep go-live", page.schedule.goLive.low === base.schedule.goLive
   const gr = back.rows.find((x) => x.id === "GR-01");
   check("pick back to the BOM's own option undoes a page re-pick", gr.option.vendor.includes("ABB") && gr.userPick && !gr.repick, gr.option.vendor);
 
+  // price_used_usd belongs to the plan's pick (KUKA, re-picked on the page); the BOM's first option (ABB) is
+  // priced at its own estimate when the reader picks it, so the pick moves the parts total.
+  const gr1 = data.lines.find((l) => l.id === "GR-01");
+  const kuka = page.rows.find((x) => x.id === "GR-01");
+  check("the plan's pick is priced at the BOM's price_used_usd", kuka.optIndex === kuka.recIndex && near(kuka.unit.low, gr1.price_used_usd.low) && near(kuka.unit.high, gr1.price_used_usd.high), fmt(kuka.unit));
+  check("an option that isn't the plan's pick is priced at its own estimate", near(gr.unit.low, gr1.options[0].unit_price_usd.low) && near(gr.unit.high, gr1.options[0].unit_price_usd.high) && gr.unit.high !== gr1.price_used_usd.high, fmt(gr.unit));
+  check("picking ABB for GR-01 raises the parts total", back.totals.parts.low > page.totals.parts.low && back.totals.parts.high > page.totals.parts.high, `${fmt(page.totals.parts)} -> ${fmt(back.totals.parts)}`);
+
   const same = compute(data, pageOverrides, def, { "GR-01": 1 });
   check("picking the recommended option is not a pick", !same.rows.find((x) => x.id === "GR-01").userPick);
 
@@ -180,10 +190,10 @@ check("re-picks keep go-live", page.schedule.goLive.low === base.schedule.goLive
   check("a scenario replacement wins over a pick", scara.rows.find((x) => x.id === "CR-02").replacedBy && !scara.rows.find((x) => x.id === "CR-02").userPick);
 
   // Revised alternatives (09b) put the lidder options at 6-10 wk, so the slow pick is now the Nefab tray
-  // (RE-01 option 1, 9-12 wk). Go-live moves by how far its arrival passes the current last delivery.
+  // (RE-01 option 2 since the redesign put stock kit trays first; 9-12 wk). Go-live moves by how far its arrival passes the current last delivery.
   const re = data.lines.find((l) => l.id === "RE-01");
-  const slow = compute(data, pageOverrides, def, { "RE-01": 1 });
-  const extra = data.critical_path.assumptions.rfq_weeks[1] + re.options[1].lead_time_weeks.high - page.schedule.high.lastDelivery;
+  const slow = compute(data, pageOverrides, def, { "RE-01": 2 });
+  const extra = data.critical_path.assumptions.rfq_weeks[1] + re.options[2].lead_time_weeks.high - page.schedule.high.lastDelivery;
   check("a slower tray pick moves go-live", extra > 0 && slow.schedule.goLive.high === page.schedule.goLive.high + extra, `${page.schedule.goLive.high} -> ${slow.schedule.goLive.high} (+${extra} wk)`);
 }
 
@@ -193,7 +203,7 @@ check("re-picks keep go-live", page.schedule.goLive.low === base.schedule.goLive
   const added = pageOverrides.added_lines?.lines ?? [];
   const full = applyCorrections(raw, pageOverrides);
   const withAdded = compute(full, pageOverrides, def);
-  check(`${87 + added.length} lines with page additions`, withAdded.rows.length === 87 + added.length);
+  check(`${88 + added.length} lines with page additions`, withAdded.rows.length === 88 + added.length);
   let dHw = { low: 0, high: 0 };
   for (const a of added) {
     const i = full.lines.findIndex((l) => l.id === a.id);
@@ -206,6 +216,8 @@ check("re-picks keep go-live", page.schedule.goLive.low === base.schedule.goLive
   const hw = withAdded.totals.hardware;
   check("added lines change hardware by their own price only", near(hw.low - page.totals.hardware.low, dHw.low) && near(hw.high - page.totals.hardware.high, dHw.high), `+${fmt(dHw)}`);
   check("added lines keep go-live", withAdded.schedule.goLive.low === page.schedule.goLive.low && withAdded.schedule.goLive.high === page.schedule.goLive.high);
+  // The rail's default Parts figure, as the page shows it ($278-533k).
+  check("default parts total is $278,449-533,430", near(withAdded.totals.parts.low, 278448.93, 0.01) && near(withAdded.totals.parts.high, 533429.85, 0.01), fmt(withAdded.totals.parts));
 }
 
 console.log(failures ? `\n${failures} check(s) failed` : "\nall checks passed");

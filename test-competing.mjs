@@ -39,7 +39,8 @@ const onlyAlts = { [sentKey("DN-01", 1)]: 0, [sentKey("DN-01", 2)]: 0 };
 const st0 = sentStatus(mgs, onlyAlts);
 check("quotes from other vendors don't count as the plan vendor's lines sent", st0.none && st0.competing === 2, `${st0.sent} sent, ${st0.competing} competing`);
 const st1 = sentStatus(mgs, { ...onlyAlts, [sentKey("DN-01", 0)]: 0 });
-check("the plan vendor's own line counts once, competing quotes apart", st1.sent === 1 && st1.competing === 2 && !st1.all);
+// DN-01's plan vendor has only this line since the BOM item review, so sending it completes the vendor.
+check("the plan vendor's own line counts once, competing quotes apart", st1.sent === 1 && st1.competing === 2 && st1.all === (mgs.lines.length === 1));
 
 // ---- an alternative vendor's email, from its own option ----
 const dn = row("DN-01");

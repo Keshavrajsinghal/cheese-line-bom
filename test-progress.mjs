@@ -55,9 +55,10 @@ check("a catalog mark starts its section: 1 ordered", s3.started && s3.ordered =
 const p0 = stepProgress(plan, none);
 check("step cards start empty", !p0.send.started && !p0.catalog.started && !p0.quoted.started);
 check("step totals: RFQ vendors, catalog lines, quoted lines", p0.send.total === plan.rfq.groups.length && p0.catalog.total === plan.buy.lines && p0.quoted.total === plan.rfq.lines);
-const mgs = plan.rfq.groups.find((g) => g.lines.some((l) => l.row.id === "DN-01"));
+// A vendor with several lines (MGS: the grape feeder and the cheese lane); DN-01 is a one-line vendor since the BOM item review.
+const mgs = plan.rfq.groups.find((g) => g.lines.some((l) => l.row.id === "GR-06"));
 const mgsSent = Object.fromEntries(mgs.lines.map((l) => [sentKey(l.row.id, l.row.optIndex), 0]));
-const half = stepProgress(plan, { sent: { [sentKey("DN-01", dn.optIndex)]: 0 } });
+const half = stepProgress(plan, { sent: { [sentKey("GR-06", row("GR-06").optIndex)]: 0 } });
 check("a vendor with only some lines sent is started but not counted", half.send.started && half.send.done === 0);
 const p1 = stepProgress(plan, { sent: mgsSent, ordered: { [cat.id]: 0 }, quotesBack: new Set(["DN-01"]), acc: { "DN-01": 0 } });
 check("a vendor counts once all its lines are sent", p1.send.done === 1);

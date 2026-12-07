@@ -12,10 +12,11 @@
   "items": [
     {
       "line": "DN-01",
+      "budget_note": "All three quotes are for new machines; the plan's budget is for a used denester, rebuilt.",
       "sent_week": 0,
       "quotes": [
         {
-          "option": 0,
+          "option": 3,
           "vendor": "MGS Machine",
           "ref": "MGS-Q-25-0412",
           "received_week": 1,

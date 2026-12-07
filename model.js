@@ -159,12 +159,15 @@ export function compute(data, overrides, sel, picks = {}) {
       unit = b.unit_price_usd;
       if (option.tooling_usd) tooling = option.tooling_usd;
       priceBasis = `quantity break for ${b.scenario_option} (${b.qty})${option.tooling_usd ? " plus one-time tooling" : ""}`;
-    } else if (optIndex === 0) {
+    } else if (optIndex === recIndex) {
+      // price_used_usd is the price of the line's plan pick (with any material premium): the BOM's first
+      // option, or the page-side re-pick (GR-01's KUKA delta). Every other option is priced at its own estimate.
       unit = line.price_used_usd;
     } else {
       unit = option.unit_price_usd;
       priceBasis = option.scenario_option ? `${option.scenario_option} option, at its listed price` : userPick ? "your pick, at its listed price" : "re-picked on this page, at its listed price";
     }
+    // lead_used_weeks is the BOM's first option's lead time (build_data.py syncs it from options[0]).
     const lead = optIndex === 0 && !breaks?.length ? line.lead_used_weeks : option.lead_time_weeks;
     return {
       index,
@@ -267,7 +270,7 @@ export function compute(data, overrides, sel, picks = {}) {
     byStation.set(row.station, add(byStation.get(row.station) ?? ZERO, row.ext));
     byTier.set(row.tier, add(byTier.get(row.tier), row.ext));
   }
-  // Parts: what the BOM, Order plan and Fewer vendors tabs show. Services (integration) are quoted apart.
+  // Parts: what the BOM, Savings and Order plan tabs show. Services (integration) are quoted apart.
   totals.parts = add(totals.hardware, totals.spares);
   totals.total = add(totals.parts, totals.services);
 

@@ -1,9 +1,9 @@
-// Checks for suppliers.js (parts only: services are quoted apart, on the Integration tab). Run: node page/dashboard/test-suppliers.mjs
+// Checks for suppliers.js (parts only: services are quoted apart and are not on the page). Run: node page/dashboard/test-suppliers.mjs
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { applyCorrections, compute, defaultSelection, isPart, pickable } from "./model.js";
-import { HOLD, linkGroups, MIXED, moves, rowSlack, SHARE_FLAG, scoreMove, suppliers } from "./suppliers.js";
+import { applyCorrections, compute, defaultSelection, isPart } from "./model.js";
+import { lineSetsGoLive, rowSlack, SHARE_FLAG, setsGoLive, suppliers } from "./suppliers.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const read = (f) => JSON.parse(readFileSync(join(here, f), "utf8"));
@@ -27,11 +27,17 @@ check("no services line is under any vendor", !list.some((v) => v.rows.some((x) 
 // With services out, no parts vendor passes the flag (the Integrator was 49% of all spend mostly from services).
 check(`no vendor is over ${SHARE_FLAG * 100}% of parts spend`, !list.some((v) => v.flag), `largest: ${list[0].name} ${(list[0].share * 100).toFixed(1)}%`);
 const fab = by("Custom fabrication (integrator or machine shop)");
-check("custom-built parts sit under custom fabrication, a small share", ["OF-01", "CR-01", "I1-02", "I2-02"].every((id) => fab?.rows.some((x) => x.id === id)) && fab.share < 0.1, `${(fab.share * 100).toFixed(1)}%`);
+check("custom-built parts sit under custom fabrication, a small share", ["CR-01", "CR-02", "GR-06"].every((id) => fab?.rows.some((x) => x.id === id)) && fab.share < 0.1, `${(fab.share * 100).toFixed(1)}%`);
 // The vendor of the line 09-lead-time-basis says sets go-live has no slack in the slow case (the lidder,
 // Hinds-Bock, set it under the old lead times; in the fast case several lines tie or lead).
 const critVendor = list.find((v) => v.rows.some((x) => x.id === D.critical_path.sets_go_live.split(" ")[0]));
 check(`${critVendor.name} sets go-live (no slack, slow case)`, critVendor.slack.high === 0, `${critVendor.slack.low}/${critVendor.slack.high}`);
+// The tag goes only on vendors with no slack in both cases; a zero in the slow case alone ties most RFQ vendors.
+const tagged = list.filter(setsGoLive);
+check("'Sets go-live' marks only vendors with no slack in both cases", tagged.length > 0 && tagged.length <= 4 && tagged.every((v) => v.slack.low === 0 && v.slack.high === 0) && list.filter((v) => v.slack?.high === 0).length > tagged.length, tagged.map((v) => v.name).join(", "));
+// The BOM and Review quotes use the same rule per line: the tagged vendors are exactly the vendors of tagged lines.
+const critLines = res.schedule.high.items.filter((x) => lineSetsGoLive(x.id, res)).map((x) => x.id);
+check("'Sets go-live' lines are few and match the tagged vendors", critLines.length > 0 && critLines.length < res.schedule.high.items.filter((x) => x.float === 0).length && list.filter((v) => v.rows.some((x) => critLines.includes(x.id))).every(setsGoLive) && tagged.every((v) => v.rows.some((x) => critLines.includes(x.id))), critLines.join(" "));
 
 // Slack is the most a vendor can slip without moving go-live: shift by it (no change), then by one more (moves 1 week).
 const shiftLeads = (ids, k) => ({
@@ -65,28 +71,7 @@ check("slack probed for every hardware vendor", probed > 20, `${probed} vendors`
 check("services lines have no slack figure", res.rows.filter((x) => !isPart(x)).every((x) => rowSlack(x, res) === null));
 check("food trials slipping 20 weeks leave go-live alone", go(shiftPhase("food_trials_weeks", 20)).high === base.high);
 
-const ms = moves(D, ovr, sel, {}, res);
-for (const m of ms) console.log(`     ${m.to} <- ${m.from}: ${m.lines.map((l) => l.id).join(", ")}${m.removes ? " (removes vendor)" : ""}`);
-check("moves only use options that pass the food rules and can be picked", ms.every((m) => m.lines.every((l) => l.option.compliance_overall !== "fails" && pickable(l.row.line, l.idx))));
-check("no move involves a services line", ms.every((m) => m.lines.every((l) => isPart(l.row))));
-check("no move involves a mixed vendor or a held line", ms.every((m) => !MIXED.has(m.to) && !MIXED.has(m.from) && m.lines.every((l) => !HOLD[l.id])));
-check("a move that removes a vendor drops the count by one", ms.every((m) => m.vendors.after === m.vendors.before - (m.removes ? 1 : 0)));
-const kuka = ms.find((m) => m.to === "KUKA Robotics" && m.from === "Yaskawa Motoman");
-check("KUKA can take AP-01 and AP-02 from Yaskawa", kuka?.lines.map((l) => l.id).join() === "AP-01,AP-02" && kuka.removes);
-check("that move flags the 0 C rating KUKA has not confirmed", kuka.lines[0].lost.includes("Rated to operate at 0 C or lower"));
-const after = compute(D, ovr, sel, kuka.picks);
-check("a move's cost matches the page with its picks (parts)", after.totals.parts.low - res.totals.parts.low === kuka.cost.low && after.totals.parts.high - res.totals.parts.high === kuka.cost.high);
-
-check("the KUKA move is conditional (loses the 0 C rating in writing)", kuka.conditional && !kuka.dependence);
-const blocks = linkGroups(kuka, ovr);
-check("the arm and its software move as one block", blocks.length === 1 && blocks[0].map((l) => l.id).join() === "AP-01,AP-02");
-const half = scoreMove(D, ovr, sel, {}, res, kuka, ["AP-01"]);
-check("moving only AP-01 keeps Yaskawa on the order", !half.removes && half.fromLeft === 1 && half.vendors.after === half.vendors.before && half.moving.join() === "AP-01");
-const toFab = ms.find((m) => m.to === "Custom fabrication (integrator or machine shop)");
-check("moving fab parts to custom fabrication is not more dependence (share of parts stays under the flag)", toFab && toFab.dependence === false && toFab.toShare.after < SHARE_FLAG, toFab ? `${(toFab.toShare.after * 100).toFixed(1)}%` : "no such move");
 check("the flag is share of parts spend over 40%", SHARE_FLAG === 0.4 && list.every((v) => v.flag === v.share > SHARE_FLAG));
-const nDep = ms.filter((m) => m.dependence).length;
-check("more-dependence moves sort last", ms.slice(ms.length - nDep).every((m) => m.dependence), `${nDep} such moves`);
 
 console.log(failed ? `\n${failed} check(s) failed` : "\nall checks passed");
 process.exit(failed ? 1 : 0);

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Cheese Line Purchasing</title>
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
-<meta name="description" content="Bill of materials and order plan for the automated airline cheese plate line: what to buy, from whom, at what price and lead time, which RFQs to send first, how much depends on each supplier, the food rules each part must meet, a sample quote comparison that ends in a purchase order draft, and the integration services quoted separately from the parts. The BOM can be filtered by the boxes on the line diagram.">
+<meta name="description" content="Bill of materials and order plan for the automated airline cheese plate line: what to buy, from whom, at what price and lead time, which RFQs to send first, how each line was reviewed to bring the price down, the food rules each part must meet, and a sample quote comparison that ends in a purchase order draft. Prices are for parts only. The BOM can be filtered by the boxes on the line diagram.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
@@ -26,10 +26,9 @@
   <div class="tools">
     <nav class="tabs" role="tablist" aria-label="Views">
       <button type="button" role="tab" id="t-bom" data-view="bom" aria-controls="v-bom" aria-selected="true">Bill of materials</button>
+      <button type="button" role="tab" id="t-savings" data-view="savings" aria-controls="v-savings" aria-selected="false">Savings</button>
       <button type="button" role="tab" id="t-order" data-view="order" aria-controls="v-order" aria-selected="false">Order plan</button>
-      <button type="button" role="tab" id="t-suppliers" data-view="suppliers" aria-controls="v-suppliers" aria-selected="false">Fewer vendors</button>
       <button type="button" role="tab" id="t-quotes" data-view="quotes" aria-controls="v-quotes" aria-selected="false">Review quotes <span class="tcnt" title="Items with quotes back (sample)">1</span></button>
-      <button type="button" role="tab" id="t-integration" data-view="integration" aria-controls="v-integration" aria-selected="false">Integration</button>
     </nav>
     <input type="search" id="q" placeholder="Search part, vendor or line ID" aria-label="Search the BOM">
     <select id="sort" aria-label="Sort lines within each station"><option value="">BOM order</option><option value="price_desc">Price, highest first</option><option value="lead_desc">Lead time, longest first</option></select>
@@ -40,10 +39,9 @@
   <div class="blist" id="body"></div>
   <p class="foot" id="foot"></p>
   </section>
+  <section id="v-savings" role="tabpanel" aria-labelledby="t-savings" hidden></section>
   <section id="v-order" role="tabpanel" aria-labelledby="t-order" hidden></section>
-  <section id="v-suppliers" role="tabpanel" aria-labelledby="t-suppliers" hidden></section>
   <section id="v-quotes" role="tabpanel" aria-labelledby="t-quotes" hidden></section>
-  <section id="v-integration" role="tabpanel" aria-labelledby="t-integration" hidden></section>
 </main>
 </div>
 <div id="drawer" class="drawer" hidden>

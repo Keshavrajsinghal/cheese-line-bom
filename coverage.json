@@ -1,5 +1,33 @@
 {
-  "_about": "Coverage tab: which BOM lines build each box on the Part 1 diagram (../../IM.exclidraw). Boxes are matched to each line's diagram_box text through `match`. `diagram` is the box's first line of text on the diagram, checked by test-coverage.mjs. The plant-supplied list comes from overrides.json (not_in_bom).",
+  "_about": "The BOM tab's diagram map: which BOM lines build each box. `boxes`, `inputs` and `columns` are the original design, the Part 1 diagram (../../IM.exclidraw); `diagram` is the box's first line of text there, checked by test-coverage.mjs. `redesign` holds the same three for the line as it is now, after the line-by-line review (13) and the redesign (15-line-redesign.md, Package B); it has no drawing, and `was` says what each changed box replaced and which pass changed it. Boxes are matched to each line's diagram_box text through `match`. The plant-supplied list comes from overrides.json (not_in_bom).",
+  "redesign": {
+    "boxes": [
+      { "key": "supply", "label": "Supply side", "match": ["Supply Side"], "note": "Operator 1 refills every station from outside the guard: tray stacks, kit trays, apple slices, cracker packs and lids" },
+      { "key": "line", "label": "Guarded process line", "match": ["Guarded Process line (Running at ~2-4 C)"], "note": "One compact guarded cell around two robots, at 2-4 C, on a 4-5 m indexing belt", "was": "A 7.5-8.5 m belt plus an accumulation conveyor, guarded for four robots and a gantry (R5, R8)" },
+      { "key": "denester", "label": "Tray denester", "match": ["Tray Denester"], "note": "Drops a tray into each belt pocket, 3.5 s per plate" },
+      { "key": "grapes", "label": "Grapes + cheese (1 delta)", "match": ["Grapes", "Grape bunch x1", "Cheese (1-2 bots)", "Cheese x4"], "note": "One delta with a combined tool places the bunch and four wedges from one kit tray, about 10.6 s per plate (the slowest station)", "was": "Two boxes: a grape delta and a cheese delta, each with its own tray lane (R1, R6, R7)" },
+      { "key": "apples", "label": "Apples (1 arm)", "match": ["Apples"], "note": "One six-axis arm on a pedestal with a two-cup tool, about 9.6 s per plate", "was": "Two arms on an overhead frame (R2, R3)" },
+      { "key": "crackers", "label": "Crackers", "match": ["Crackers"], "note": "Fixed pick-and-place unit, 1.8 s per plate" },
+      { "key": "lidding", "label": "Height check + lidding + coding", "match": ["Inspection + Reject (before lid)", "Lidding + Coding"], "note": "A height gate at the infeed stops the lidder pressing a lid onto an item left on the rim; the lidder takes plates straight off the indexing belt, lids them and prints a small traceability code, 2.5 s per plate", "was": "A separate camera inspection checked the open plate, and a pusher sent failed plates to Rework table 1 (line-by-line review)" },
+      { "key": "insp2", "label": "Inspection (after lid, the only one)", "match": ["Inspection + Reject (after lid)"], "note": "The line's only camera check: counts the items through the clear lid, checks the lid and reads the code; a light flags a failed plate for Operator 2", "was": "Two camera inspections, before and after the lid, each with a pusher to its own rework table (line-by-line review; R5)" },
+      { "key": "outfeed", "label": "Hand unload (Operator 2)", "match": ["Outfeed"], "note": "Operator 2 lifts each lidded plate off a run-out table into the rack carts, and takes flagged plates to the rework table", "was": "A gantry robot loaded the carts (R4)" },
+      { "key": "rework1", "label": "Rework table (one)", "match": ["Rework Table", "Rework Table 2"], "note": "One table at the line end for every failed plate: Operator 2 pulls a flagged plate off the run-out table, fixes it here, then re-lids and re-labels it by hand", "was": "Two tables, one per inspection (merged in the line-by-line review)" },
+      { "key": "rack", "label": "Rack carts", "match": ["Rack swap"], "note": "Operator 2 fills the carts by hand and swaps them", "was": "A light curtain and cart sensors let a person swap carts beside the gantry (R4)" }
+    ],
+    "inputs": [
+      { "key": "trays", "label": "Tray stacks", "opens": "denester", "note": "Fiber trays come from the plant and load into the DN-01 magazine." },
+      { "key": "kit", "label": "Kit tray: grape bunch + cheese x4", "opens": "grapes", "note": "Prep lays one plate's bunch and four wedges in a stock RE-01 tray; it rolls down the GR-06 gravity lane to the delta." },
+      { "key": "apple-slices", "label": "Apple slices x4", "opens": "apples", "note": "Slices come from the plant and go into the AP-06 hopper." },
+      { "key": "cracker-pack", "label": "Cracker pack x1", "opens": "crackers", "note": "Packs come from the plant and stack in the CR-01 magazine." },
+      { "key": "lids", "label": "Lidding", "opens": "lidding", "note": "Lids come from the plant and load into the LC-01 lid magazine." },
+      { "key": "operator", "label": "Operator 2", "opens": "outfeed", "note": "Labour, not bought. Unloads plates and works the rework table, about 50% busy (was about 35%)." }
+    ],
+    "columns": [
+      { "title": "Supply side (inputs)", "items": ["in:trays", "in:kit", "in:apple-slices", "in:cracker-pack", "in:lids", "supply"] },
+      { "title": "Guarded process line, 2-4 C", "items": ["line", "denester", "grapes", "apples", "crackers", "lidding", "insp2", "outfeed"] },
+      { "title": "Off the line", "items": ["rework1", "in:operator", "rack"] }
+    ]
+  },
   "box_fixes": {
     "GR-08": { "box": "Grapes", "tag": "moved here on this page", "note": "Moved here on this page. The BOM file says \"not on diagram\", but this PC runs the grape camera (GR-07), and every other station's controller sits on its own box." },
     "X-SC08-01": { "box": "Crackers", "tag": "placed here on this page", "purpose": "Runs the SCARA that places the cracker packs", "note": "Only bought with the SCARA choice. The BOM file gives it no box; it runs the SCARA that replaces CR-02." }
@@ -8,11 +36,11 @@
     "GR-02": "Robot software and options",
     "AP-02": "Robot software and options",
     "CH-02": "Robot software and options",
-    "AP-03": "Overhead mounting frame",
+    "AP-03": "Stainless pedestal for the arm",
     "AP-05": "Vacuum set with vacuum switch",
     "CR-05": "Vacuum set with vacuum switch",
     "CH-06": "Vacuum set with vacuum switch",
-    "LC-02": "Coder: label printer-applicator",
+    "LC-02": "Coder: inkjet on the lid flange",
     "I2-01": "Overhead camera with side lighting",
     "I2-05": "Metal detector with locked reject bin",
     "LW-22": "Heated enclosure for the robot controllers",

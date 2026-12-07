@@ -14,7 +14,7 @@ export function vendorName(vendor, rules) {
 /**
  * Latest week to place the order without moving go-live, taking the earlier of the fast and slow
  * schedules. Hardware: order week + its spare time before the last delivery. Spares: arrive by the
- * start of FAT. (Services are not ordered here: see servicesGroup.)
+ * start of FAT. (Services are not ordered here: they are quoted apart.)
  */
 export function orderByWeek(row, res) {
   if (row.kind === "spares") {
@@ -34,7 +34,7 @@ export function spareWeeks(row, res) {
 
 /**
  * Group the bought parts into RFQ packets (one per vendor) and catalog orders (one per seller).
- * Services (integration) are left out: they go in one integrator RFQ (servicesGroup).
+ * Services (integration) are left out: they are quoted apart, not on the page.
  * `extras(row)` lets the page attach its own fields (for example the questions to confirm in writing).
  */
 export function buildOrderPlan(res, overrides, extras = () => ({})) {
@@ -232,34 +232,6 @@ export function rfqDraft(g, ids, { off = new Set(), name = (row) => row.line.com
   return { subject: subj, body, asks, confirm };
 }
 const COLD_ROOM = "We are building an automated line that assembles airline cheese plates. It runs in a cold room at 36-40 F (2-4 C) and is washed down with water and cleaning chemicals.";
-
-// ---------- integration: one RFQ for every services line, sent to several integrators ----------
-/** The bought services lines as one group, in the order plan's shape, for the integrator RFQ. */
-export function servicesGroup(res, extras = () => ({})) {
-  const lines = res.rows.filter((x) => x.qty > 0 && !isPart(x)).map((row) => ({ row, ...extras(row) }));
-  return { key: "integration", name: "Integrator", lines, total: lines.reduce((s, l) => add(s, l.row.ext), r(0, 0)), url: "" };
-}
-
-/**
- * Integrator RFQ: every services line, one turnkey quote. `hello` is the integrator's name (a placeholder
- * the buyer fills in: the BOM names no integrator). `phases` is the page's schedule ("assembly and debug
- * 4-8 weeks", ...), so integrators quote against the same plan.
- */
-export function integrationDraft(g, { hello = "[integrator name]", name = (row) => row.line.component, quoteWeeks = 4, partsBy = "", phases = [] } = {}) {
-  return rfqDraft(g, g.lines.map((l) => l.row.id), {
-    hello,
-    name: (row) => `${name(row)}${row.line.purpose ? `: ${row.line.purpose[0].toLowerCase()}${row.line.purpose.slice(1)}` : ""}`,
-    quoteWeeks,
-    showQty: false,
-    modelLabel: "Scope",
-    subject: "Request for quotation: turnkey integration of an automated cheese plate assembly line",
-    intro: "We buy the parts ourselves (parts list attached) and are looking for one integrator to engineer, build, test and install the line at a turnkey price. Please quote the scope below.",
-    request: [
-      partsBy || phases.length ? `Our plan: ${[partsBy ? `parts delivered to your shop by week ${partsBy}` : "", ...phases].filter(Boolean).join(", ")}.` : "",
-      "Please price each item and give one turnkey total, with your schedule for each phase, payment terms (we propose payments tied to the factory and site acceptance tests), warranty, and how long the quote is valid.",
-    ].filter(Boolean),
-  });
-}
 
 const CONFIRM = /\n {3}Please confirm in writing for this item: [^\n]*/;
 /**

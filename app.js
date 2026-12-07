@@ -1,12 +1,13 @@
-// Bill of materials, order plan, supplier, sample quote and integration views. All arithmetic comes from model.js,
-// order.js, suppliers.js, quotes.js and coverage.js (the BOM's diagram map); this file only renders.
+// Bill of materials, savings, order plan and sample quote views. All arithmetic comes from model.js,
+// order.js, suppliers.js (vendor list), quotes.js, coverage.js and savings.js (the BOM's diagram map); this file only renders.
 import { applyCorrections, compute, costKind, defaultSelection, isPart, pickable, recommendedIndex, TIERS, tierOf } from "./model.js";
-import { altGroups, altOptions, buildOrderPlan, failText, integrationDraft, linkedIds, linkedOptions, packetRows, parseSent, rfqDraft, sentKey, sentOptions, sentStatus, servicesGroup, swapConfirm, vendorName } from "./order.js";
+import { altGroups, altOptions, buildOrderPlan, failText, linkedIds, linkedOptions, packetRows, parseSent, rfqDraft, sentKey, sentOptions, sentStatus, swapConfirm, vendorName } from "./order.js";
 import { lineStage, sectionProgress, stepProgress, STAGES } from "./progress.js";
 import { scrubData } from "./wording.js";
 import { MEETS, scoreQuotes, suggest } from "./quotes.js";
-import { linkGroups, MIXED, moves, scoreMove, suppliers } from "./suppliers.js";
-import { boxIds, buildCoverage, shortName } from "./coverage.js";
+import { lineSetsGoLive, MIXED, setsGoLive, suppliers } from "./suppliers.js";
+import { boxIds, buildCoverage, LAYOUTS, layoutCfg, layoutRows, removedByRedesign, removedSinceOriginal, shortName } from "./coverage.js";
+import { challengeCounts, CHALLENGES, changed, redesignRows, reviewText, savingRows, spread, tagLabel } from "./savings.js";
 
 const $ = (sel) => document.querySelector(sel);
 const esc = (s) =>
@@ -61,22 +62,21 @@ let RES;
 let RULES;
 let DECISIONS;
 let PLAN; // order plan for the current selection (order.js), parts only
-let INTEG; // the services lines as one group, for the integrator RFQ (order.js servicesGroup)
 let SQ; // sample quote replies (sample-quotes.json)
 let COV_CFG; // diagram boxes for the BOM's diagram map (coverage.json)
 // quote: line whose quotes are open in the side panel; acc / rej: accepted and rejected quote indexes per line;
 // cf: the counter-offer being drafted.
 // ordOpen: Order plan rows opened ("rfq:<vendor>" / "buy:<seller>"); sent: RFQs sent per line and option ("DN-01:0" -> week);
 // rfq*: the Send RFQ panel (vendor, ticked lines, unticked asks, the buyer's To / subject / body edits, a note);
-// fvCat: the "Small catalog buys" group on the Fewer vendors tab is open; lastMove: the last applied move;
-// move: the suggested move open in the side panel; mvOff: its lines the reader unticked.
 // Competing quotes: rfqMode "plan" (from the Order plan or a BOM row) or "item" (from the alternatives table);
 // rfqAlso: ticked "<line>:<option>" alternatives to also ask; rfqStep: email shown; rfqEdits: per-vendor To /
 // subject / body edits; rfqDone: vendors emailed from this panel; altReq: option indexes ticked in the
 // alternatives table for line altReqFor.
-// only: BOM filtered to a diagram box key or one line ID.
-// Integration tab: integN integrators to ask (2 or 3); integSent: which of them were emailed (0-based).
-const state = { integN: 3, integSent: new Set(), sel: {}, picks: {}, q: "", sort: "", expanded: new Set(), view: "bom", quote: null, acc: {}, rej: {}, cf: null, ordOpen: new Set(), sent: {}, ordered: {}, notes: false, rfq: null, rfqLines: new Set(), rfqOff: new Set(), rfqTo: "", rfqSubject: null, rfqBody: null, rfqNote: "", rfqAskOpen: false, rfqItemsOpen: false, rfqMode: null, rfqAlso: new Set(), rfqStep: 0, rfqEdits: {}, rfqDone: new Set(), altReq: new Set(), altReqFor: null, fvCat: false, lastMove: null, alt: null, altHide: false, altMore: false, move: null, mvOff: new Set(), only: "", mapOpen: true };
+// only: BOM filtered to a diagram box key or one line ID. mapLayout: which diagram map the BOM tab shows,
+// "new" (after the line redesign) or "orig" (the Part 1 diagram as first designed).
+// Savings tab: svChal the filter ("" all changed lines, "kept", or a challenge key), svAll every row shown,
+// svLine the line open in the side panel.
+const state = { sel: {}, picks: {}, q: "", sort: "", expanded: new Set(), view: "bom", quote: null, acc: {}, rej: {}, cf: null, ordOpen: new Set(), sent: {}, ordered: {}, notes: false, rfq: null, rfqLines: new Set(), rfqOff: new Set(), rfqTo: "", rfqSubject: null, rfqBody: null, rfqNote: "", rfqAskOpen: false, rfqItemsOpen: false, rfqMode: null, rfqAlso: new Set(), rfqStep: 0, rfqEdits: {}, rfqDone: new Set(), altReq: new Set(), altReqFor: null, alt: null, altHide: false, altMore: false, only: "", mapOpen: true, mapLayout: "new", svChal: "", svAll: false, svLine: null, rmOpen: new Set() };
 
 // ---------- food rules ----------
 // Small inline icons (stroke uses the chip's text colour).
@@ -151,7 +151,8 @@ async function load() {
   state.view = readView();
   readQuoteState();
   readCoverState();
-  $("#foot").innerHTML = `Parts only. Integration services (engineering, FAT, install, SAT, training, food trials) are quoted separately: see the <button type="button" class="link" data-view="integration">Integration</button> tab. Prices are budget ranges in USD for the full quantity, not quotes. Lead time runs from order to delivery. ${PRICE_LEGEND} ${LEAD_LEGEND} Research checked ${esc(DATA.meta.date)}.`;
+  readSavingsState();
+  $("#foot").innerHTML = `Parts only: integration services (engineering, FAT, install, SAT, training, food trials) are not in these figures. Prices are budget ranges in USD for the full quantity, not quotes. Lead time runs from order to delivery. ${PRICE_LEGEND} ${LEAD_LEGEND} Research checked ${esc(DATA.meta.date)}.`;
   bind();
   render();
 }
@@ -159,15 +160,23 @@ async function load() {
 // The URL hash keeps the view, the changed choices and the quote decisions, e.g.
 // #view=quotes&sc=SC-03-B&quote=DN-01&acc=DN-01:0, so a link reopens them.
 const hashParams = () => new URLSearchParams(location.hash.slice(1));
-const VIEWS = ["bom", "order", "suppliers", "quotes", "integration"];
+const VIEWS = ["bom", "savings", "order", "quotes"];
 const readView = () => (VIEWS.includes(hashParams().get("view")) ? hashParams().get("view") : "bom");
-/** BOM filter: only=grapes (a diagram box), only=off (not on the diagram) or only=GR-08 (one line). */
+/** BOM filter: only=grapes (a diagram box), only=off (not on the diagram) or only=GR-08 (one line); map=orig shows the original design's map. */
 function readCoverState() {
   const h = hashParams();
-  const isBox = (k) => COV_CFG.boxes.some((b) => b.key === k);
+  state.mapLayout = LAYOUTS.includes(h.get("map")) ? h.get("map") : "new";
+  const isBox = (k) => mapCfg().boxes.some((b) => b.key === k);
   const only = h.get("only") ?? "";
   const isPartLine = (id) => DATA.lines.some((l) => l.id === id && costKind(l.station) !== "services");
   state.only = isBox(only) || only === OFF_KEY || isPartLine(only) || DATA.scenario_items.some((s) => s.id === only) ? only : "";
+}
+/** Savings tab: chal=quantity (filter) and line=CH-07 or line=R1 (side panel: a reviewed line or a redesign change). */
+function readSavingsState() {
+  const h = hashParams();
+  const chal = h.get("chal") ?? "";
+  state.svChal = chal === "kept" || CHALLENGES.some((c) => c.key === chal) ? chal : "";
+  state.svLine = svItem(h.get("line")) ? h.get("line") : null;
 }
 /** Open side panel, accepted and rejected quotes: quote=DN-01, acc=DN-01:0, rej=DN-01:1.2 */
 function readQuoteState() {
@@ -177,16 +186,12 @@ function readQuoteState() {
   state.quote = item(h.get("quote")) ? h.get("quote") : null;
   state.notes = h.get("notes") === "1"; // "Resources Used" panel
   state.alt = !state.quote && DATA.lines.some((l) => l.id === h.get("alt")) ? h.get("alt") : null;
-  state.move = !state.quote && !state.alt ? h.get("move") : null; // checked against the moves on screen when drawn
   // RFQs sent per line and option: sent=DN-01:0,DN-01:1 (all at week 0). An old key without an option
   // (sent=DN-01) means the plan's own option.
   const optionsOf = (id) => (DATA.lines.find((l) => l.id === id) ?? (DATA.scenario_items ?? []).find((x) => x.id === id))?.options.length ?? 0;
   let res0;
   const planIndex = (id) => (res0 ??= compute(DATA, OVR, state.sel, state.picks)).rows.find((r) => r.id === id)?.optIndex ?? 0;
   state.sent = parseSent(h.get("sent"), optionsOf, planIndex);
-  // Integrators emailed from the Integration tab: isent=0.1 (first and second), out of in=2 or 3.
-  state.integN = h.get("in") === "2" ? 2 : 3;
-  state.integSent = new Set((h.get("isent") ?? "").split(".").filter((x) => /^[0-2]$/.test(x)).map(Number).filter((i) => i < state.integN));
   // Catalog lines the buyer marked ordered: ordered=LW-04,LW-17 (all at week 0).
   state.ordered = Object.fromEntries((h.get("ordered") ?? "").split(",").filter((id) => optionsOf(id) > 0).map((id) => [id, 0]));
   state.acc = {};
@@ -283,14 +288,14 @@ function writeHash() {
     state.quote ? `quote=${state.quote}` : "",
     state.notes ? "notes=1" : "",
     state.alt ? `alt=${state.alt}` : "",
-    state.move ? `move=${encodeURIComponent(state.move)}` : "",
     Object.keys(state.sent).length ? `sent=${Object.keys(state.sent).join(",")}` : "",
     Object.keys(state.ordered).length ? `ordered=${Object.keys(state.ordered).join(",")}` : "",
     acc.length ? `acc=${acc.join(",")}` : "",
     rej.length ? `rej=${rej.join(",")}` : "",
+    state.view === "bom" && state.mapLayout !== "new" ? `map=${state.mapLayout}` : "",
     state.only ? `only=${state.only}` : "",
-    state.integN !== 3 ? `in=${state.integN}` : "",
-    state.integSent.size ? `isent=${[...state.integSent].sort().join(".")}` : "",
+    state.view === "savings" && state.svChal ? `chal=${state.svChal}` : "",
+    state.svLine ? `line=${state.svLine}` : "",
   ].filter(Boolean);
   history.replaceState(null, "", parts.length ? `#${parts.join("&")}` : location.pathname + location.search);
   saveProgress();
@@ -305,7 +310,6 @@ function bind() {
     if (t.dataset.notes !== undefined) {
       state.quote = null;
       state.alt = null;
-      state.move = null;
       state.rfq = null;
       state.rfqMode = null;
       state.notes = true;
@@ -364,6 +368,11 @@ function bind() {
       if (state.expanded.has(id)) state.expanded.delete(id);
       else state.expanded.add(id);
       renderTable();
+    } else if (t.dataset.rmopen !== undefined) {
+      const st = t.dataset.rmopen;
+      if (state.rmOpen.has(st)) state.rmOpen.delete(st);
+      else state.rmOpen.add(st);
+      renderTable();
     } else if (t.dataset.pick) {
       setPick(t.dataset.pick, Number(t.dataset.idx));
       writeHash();
@@ -376,20 +385,8 @@ function bind() {
     } else if (t.dataset.jump) {
       const smooth = !matchMedia("(prefers-reduced-motion: reduce)").matches;
       $(`#${t.dataset.jump}`)?.scrollIntoView({ behavior: smooth ? "smooth" : "auto", block: "start" });
-    } else if (t.dataset.fvcat !== undefined) {
-      state.fvCat = !state.fvCat;
-      renderSuppliers();
     } else if (t.dataset.rfqopen) {
       openRfq(t.dataset.rfqopen, t, null, true);
-    } else if (t.dataset.integn) {
-      state.integN = Number(t.dataset.integn);
-      state.integSent = new Set([...state.integSent].filter((i) => i < state.integN));
-      writeHash();
-      renderIntegration();
-    } else if (t.dataset.integrfq !== undefined) {
-      openIntegRfq(t);
-    } else if (t.dataset.integparts !== undefined) {
-      exportPartsList();
     } else if (t.dataset.rfqstep) {
       state.rfqStep = Number(t.dataset.rfqstep);
       state.rfqNote = "";
@@ -433,33 +430,23 @@ function bind() {
       copyText(t, `Subject: ${state.rfqSubject ?? rfqDraftFor(g).subject}\n\n${rfqBody(g)}`);
     } else if (t.dataset.rfqsend !== undefined) {
       sendRfq(t);
-    } else if (t.dataset.mvopen) {
-      state.quote = null;
-      state.alt = null;
-      state.move = SUP_MOVES[Number(t.dataset.mvopen)].key;
-      state.mvOff = new Set();
-      opener = t;
-      writeHash();
-      renderDrawer();
-      $("#drawer [data-qclose]")?.focus();
-    } else if (t.dataset.mvapply !== undefined) {
-      applyMove();
-    } else if (t.dataset.moveundo !== undefined) {
-      state.picks = state.lastMove.prev;
-      state.lastMove = null;
-      writeHash();
-      render();
     } else if (t.dataset.only) {
       state.only = t.dataset.only;
       state.view = "bom";
       state.q = "";
       $("#q").value = "";
-      if (!COV_CFG.boxes.some((b) => b.key === state.only)) state.expanded.add(state.only);
+      if (!mapCfg().boxes.some((b) => b.key === state.only)) state.expanded.add(state.only);
       writeHash();
       renderView();
       window.scrollTo({ top: 0 });
     } else if (t.dataset.bmap) {
       state.only = state.only === t.dataset.bmap ? "" : t.dataset.bmap;
+      writeHash();
+      renderTable();
+    } else if (t.dataset.bmlayout) {
+      state.mapLayout = t.dataset.bmlayout;
+      // A box filter only carries over when the other map has a box with the same key (it has no cheese box).
+      if (state.only && state.only !== OFF_KEY && !mapCfg().boxes.some((b) => b.key === state.only) && !DATA.lines.some((l) => l.id === state.only)) state.only = "";
       writeHash();
       renderTable();
     } else if (t.dataset.bmtoggle !== undefined) {
@@ -469,13 +456,29 @@ function bind() {
       state.only = "";
       writeHash();
       renderTable();
+    } else if (t.dataset.svchal !== undefined) {
+      state.svChal = t.dataset.svchal;
+      state.svAll = false;
+      writeHash();
+      renderSavings();
+    } else if (t.dataset.svall !== undefined) {
+      state.svAll = true;
+      renderSavings();
+    } else if (t.dataset.svline) {
+      if (!state.svLine) opener = t;
+      state.quote = null;
+      state.alt = null;
+      state.svLine = t.dataset.svline;
+      writeHash();
+      renderDrawer();
+      $("#drawer .dr-panel").scrollTop = 0;
+      $("#drawer [data-qclose]")?.focus();
     } else if (t.dataset.view) {
       state.view = t.dataset.view;
+      state.svLine = null;
       state.only = "";
-      state.lastMove = null;
       if (state.view !== "quotes") state.quote = null;
       state.alt = null;
-      state.move = null;
       state.rfq = null;
       state.rfqMode = null;
       writeHash();
@@ -490,8 +493,7 @@ function bind() {
     } else if (t.dataset.action === "csv") {
       if (state.view === "order") exportOrderCsv([...PLAN.rfq.groups, ...PLAN.buy.groups], "cheese-line-order-plan.csv");
       else if (state.view === "quotes") exportQuotesCsv();
-      else if (state.view === "suppliers") exportSuppliersCsv();
-      else if (state.view === "integration") exportIntegrationCsv();
+      else if (state.view === "savings") exportSavingsCsv();
       else exportCsv();
     } else if (t.dataset.action === "reset") {
       state.sel = defaultSelection(DATA);
@@ -499,10 +501,8 @@ function bind() {
       state.acc = {};
       state.rej = {};
       state.cf = null;
-      state.lastMove = null;
       state.sent = {};
       state.ordered = {};
-      state.integSent = new Set();
       writeHash();
       render();
     }
@@ -521,10 +521,11 @@ function bind() {
     state.view = readView();
     readQuoteState();
     readCoverState();
+    readSavingsState();
     render();
   });
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && (state.notes || state.quote || state.alt || state.move || state.rfq || state.rfqMode)) closeQuote();
+    if (e.key === "Escape" && (state.notes || state.quote || state.alt || state.rfq || state.rfqMode || state.svLine)) closeQuote();
   });
   // Counter-offer form: update the draft email in place, so typing keeps focus.
   const onForm = (e) => {
@@ -606,16 +607,6 @@ function bind() {
     state.altHide = e.target.checked;
     renderDrawer();
   });
-  // Move panel: tick or untick a block of lines, then redraw the panel's figures.
-  document.addEventListener("change", (e) => {
-    const ids = e.target.dataset?.mvtick;
-    if (!ids) return;
-    for (const id of ids.split(",")) {
-      if (e.target.checked) state.mvOff.delete(id);
-      else state.mvOff.add(id);
-    }
-    renderDrawer();
-  });
   window.addEventListener("scroll", markJump, { passive: true });
   window.addEventListener("resize", markJump, { passive: true });
   window.addEventListener("afterprint", () => document.body.classList.remove("print-po"));
@@ -625,7 +616,6 @@ function bind() {
 function render() {
   RES = compute(DATA, OVR, state.sel, state.picks);
   PLAN = buildOrderPlan(RES, OVR, (row) => ({ asks: asksFor(row) }));
-  INTEG = servicesGroup(RES, (row) => ({ asks: asksFor(row) }));
   renderKpis();
   renderView();
   renderDrawer();
@@ -633,10 +623,9 @@ function render() {
 
 const CSV_HINT = {
   bom: "Download the BOM rows on screen",
+  savings: "Download every reviewed line and every line redesign change: the assumption type, the saving and the assumptions challenged",
   order: "Download the order plan (every line, with who to buy it from and the latest week to order)",
-  suppliers: "Download the vendor list: share of spend, slack before go-live moves, and lines another vendor could take instead",
   quotes: "Download the sample quote comparison",
-  integration: "Download the integration services, the integrators asked and the phase dates",
 };
 function renderView() {
   for (const b of document.querySelectorAll(".tabs [data-view]")) b.setAttribute("aria-selected", String(b.dataset.view === state.view));
@@ -646,19 +635,20 @@ function renderView() {
   $("[data-action=csv]").title = CSV_HINT[state.view];
   if (state.view === "order") renderOrder();
   else if (state.view === "quotes") renderQuotes();
-  else if (state.view === "suppliers") renderSuppliers();
-  else if (state.view === "integration") renderIntegration();
+  else if (state.view === "savings") renderSavings();
   else renderTable();
 }
 
 // ---------- diagram coverage (feeds the BOM's diagram map and box filter) ----------
-// Parts only: the services lines are on the Integration tab, so the off-diagram list leaves them out.
-const coverage = () => buildCoverage(RES.rows.filter(isPart), COV_CFG, OVR.not_in_bom?.items ?? []);
+// Parts only: the services lines (integration, quoted apart) are not on the page, so the off-diagram list leaves them out.
+// The map shown follows state.mapLayout: the redesigned line, or the original design (coverage.js layoutRows).
+const mapCfg = () => layoutCfg(COV_CFG, state.mapLayout);
+const coverage = () => buildCoverage(layoutRows(RES.rows.filter(isPart), state.mapLayout), mapCfg(), OVR.not_in_bom?.items ?? []);
 
 
 // Left rail: parts (hardware + spares) and parts delivered, each with a band on a fixed scale so changes
-// are easy to see. The plan (BASE) stays as a dashed ghost band. Integration (services, go-live) is one
-// muted line underneath: it is quoted separately (Integration tab).
+// are easy to see. The plan (BASE) stays as a dashed ghost band. Go-live (from the schedule) is one muted
+// line underneath; integration services are quoted apart and not in any figure here.
 const RAIL_PARTS_MAX = 3e6; // $0-3M
 const RAIL_WEEKS_MAX = 30; // week 0-30
 const signed = (n) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "0");
@@ -692,7 +682,7 @@ function renderKpis() {
         <span class="rl-axis" aria-hidden="true"><span>${axis[0]}</span><span>${axis[1]}</span></span>
         <span class="rl-sub"></span>
       </div>`;
-    rail.innerHTML = `${block("parts", "Parts", ["$0", "$3M"])}${block("del", "Parts delivered", ["wk 0", `wk ${RAIL_WEEKS_MAX}`])}<p class="rl-integ"></p><p class="rl-chg" hidden></p>`;
+    rail.innerHTML = `${block("parts", "Parts", ["$0", "$3M"])}${block("del", "Parts delivered", ["wk 0", `wk ${RAIL_WEEKS_MAX}`])}<p class="rl-live"></p><p class="rl-chg" hidden></p>`;
   }
   const t = RES.totals;
   const p0 = BASE.totals.parts;
@@ -703,7 +693,7 @@ function renderKpis() {
   rail.classList.toggle("is-changed", changed > 0);
 
   const parts = $("#rl-parts");
-  parts.title = `Hardware ${range(t.hardware)} and spares ${range(t.spares)}. Integration services (${range(t.services)}) are quoted separately: see the Integration tab. ${OVR.honesty_note}`;
+  parts.title = `Hardware ${range(t.hardware)} and spares ${range(t.spares)}. Integration services are quoted separately and are not included. ${OVR.honesty_note}`;
   parts.querySelector(".rl-num").textContent = range(t.parts);
   placeBand(parts.querySelector(".rl-band"), t.parts, RAIL_PARTS_MAX);
   placeBand(parts.querySelector(".rl-ghost"), p0, RAIL_PARTS_MAX);
@@ -711,15 +701,15 @@ function renderKpis() {
   parts.querySelector(".rl-sub").textContent = !changed ? "Estimates, not quotes" : dCost === "no cost change" ? "cost same as plan" : `${dCost} vs plan`;
 
   const del = $("#rl-del");
-  del.title = `Week the last part arrives, from go-ahead. Integration then adds assembly, FAT, shipping and install, and SAT: go-live week ${wkRange(g)}.`;
+  del.title = `Week the last part arrives, from go-ahead. Assembly, FAT, shipping and install, and SAT follow: go-live week ${wkRange(g)}.`;
   del.querySelector(".rl-num").textContent = `Week ${wkRange(d)}`;
   placeBand(del.querySelector(".rl-band"), d, RAIL_WEEKS_MAX);
   placeBand(del.querySelector(".rl-ghost"), d0, RAIL_WEEKS_MAX);
   del.querySelector(".rl-sub").textContent = changed ? weeksVsPlan(d, d0, "delivery same") : "";
 
-  const integ = rail.querySelector(".rl-integ");
-  integ.title = `Parts plus integration services (${range(t.services)}); go-live is the end of the site acceptance test (SAT). Allow 2-8 more weeks to reach full output.`;
-  integ.textContent = `With integration: ${range(t.total)} · live week ${wkRange(g)}`;
+  const live = rail.querySelector(".rl-live");
+  live.title = "Parts delivered, then assembly and debug, the factory acceptance test (FAT), shipping and install, and the site acceptance test (SAT). Go-live is the end of the SAT; allow 2-8 more weeks to reach full output.";
+  live.textContent = `Go-live week ${wkRange(g)}`;
 
   const chg = rail.querySelector(".rl-chg");
   chg.hidden = !changed;
@@ -730,17 +720,25 @@ function renderKpis() {
 function onlyIds() {
   if (!state.only) return null;
   if (state.only === OFF_KEY) return new Set(coverage().off.flatMap((g) => g.lines.map((l) => l.row.id)));
-  return new Set(COV_CFG.boxes.some((b) => b.key === state.only) ? boxIds(coverage(), state.only) : [state.only]);
+  return new Set(mapCfg().boxes.some((b) => b.key === state.only) ? boxIds(coverage(), state.only) : [state.only]);
 }
 
 // ---------- diagram map (BOM tab) ----------
-// The Part 1 line diagram as a filter: click a box to see the lines that build it.
+// The line diagram as a filter: click a box to see the lines that build it. Two maps, so the original design
+// can be set against the redesigned line: "new" marks each box the redesign changed and says what it replaced.
 const OFF_KEY = "off";
+const MAP_INTRO = {
+  new: "The line as it is now, after the line-by-line review and the line redesign: two robots instead of four plus a gantry, one camera inspection instead of two, one rework table, and Operator 2 unloads by hand. Boxes marked changed differ from the original design; hover for what they replaced.",
+  orig: "The Part 1 diagram as first designed: four robots, a gantry, two inspections and two rework tables. Each box still lists the lines removed since (by the line-by-line review or the redesign), and says how many.",
+};
 function bomMapHtml(cov) {
-  if (!state.mapOpen) return `<div class="bm closed"><div class="bm-head"><b>Line diagram</b><button type="button" class="link" data-bmtoggle>Show</button></div></div>`;
-  const btn = (key, label, n, cls = "", tip = "") => {
+  const sw = `<span class="bm-sw" role="group" aria-label="Which design the map shows">${[["new", "Redesigned line"], ["orig", "Original design"]].map(([k, label]) => `<button type="button" data-bmlayout="${k}" aria-pressed="${state.mapLayout === k}">${label}</button>`).join("")}</span>`;
+  if (!state.mapOpen) return `<div class="bm closed"><div class="bm-head"><b>Line diagram</b>${sw}<button type="button" class="link" data-bmtoggle>Show</button></div></div>`;
+  // tag: "changed" on the new map, "3 removed" on the original map.
+  const btn = (key, label, n, cls = "", tip = "", tag = "") => {
     const on = cls !== " in" && state.only === key;
-    return `<button type="button" class="bm-bx${cls}${on ? " sel" : ""}" data-bmap="${esc(key)}"${cls === " in" ? "" : ` aria-pressed="${on}"`}${tip ? ` title="${esc(tip)}"` : ""}>${esc(label)}${n === null ? "" : `<b>${n}</b>`}</button>`;
+    const chg = tag ? `<i class="bm-chg">${tag}</i>` : "";
+    return `<button type="button" class="bm-bx${cls}${tag ? " chg" : ""}${on ? " sel" : ""}" data-bmap="${esc(key)}"${cls === " in" ? "" : ` aria-pressed="${on}"`}${tip ? ` title="${esc(tip)}"` : ""}><span>${esc(label)}</span>${chg || n !== null ? `<span class="bm-r">${chg}${n === null ? "" : `<b>${n}</b>`}</span>` : ""}</button>`;
   };
   const cols = cov.columns
     .map((c) => {
@@ -751,7 +749,9 @@ function bomMapHtml(cov) {
             return btn(i.opens, i.label, null, " in", `${i.note} Click to see the ${cov.boxes.find((b) => b.key === i.opens).label} lines.`);
           }
           const b = cov.boxes.find((x) => x.key === k);
-          return btn(b.key, b.label, b.lines.length, "", b.note);
+          if (state.mapLayout === "new") return btn(b.key, b.label, b.lines.length, "", b.was ? `${b.note}. Before the redesign: ${b.was}.` : b.note, b.was ? "changed" : "");
+          const gone = b.lines.filter((l) => removedSinceOriginal(l.row.line) && l.row.qty <= 0).length;
+          return btn(b.key, b.label, b.lines.length, "", gone ? `${b.note}. ${plural(gone, "line")} here ${gone === 1 ? "was" : "were"} removed since, by the line-by-line review or the redesign.` : b.note, gone ? `${gone} removed` : "");
         })
         .join("");
       return `<div class="bm-col"><h3>${esc(c.title)}</h3><div class="bm-items">${items}</div></div>`;
@@ -759,13 +759,14 @@ function bomMapHtml(cov) {
     .join("");
   const nOff = cov.off.reduce((n, g) => n + g.lines.length, 0);
   const off = btn(OFF_KEY, `Not on the diagram: ${cov.off.map((g) => g.title.toLowerCase()).join(", ")}`, nOff, " offd", "Lines the line can't run without that the diagram doesn't draw");
-  return `<div class="bm"><div class="bm-head"><b>Line diagram</b><span class="muted">Click a box to see the lines that build it.</span><button type="button" class="link" data-bmtoggle>Hide</button></div><div class="bm-map">${cols}</div>${off}</div>`;
+  const intro = `${MAP_INTRO[state.mapLayout]} Click a box to see the lines that build it.${state.mapLayout === "new" ? ' What each change saved: <button type="button" class="link" data-view="savings">Savings</button>.' : ""}`;
+  return `<div class="bm bm-${state.mapLayout}"><div class="bm-head"><b>Line diagram</b>${sw}<button type="button" class="link" data-bmtoggle>Hide</button><p class="bm-intro">${intro}</p></div><div class="bm-map">${cols}</div>${off}</div>`;
 }
 
 function visibleRows() {
   const only = onlyIds();
   let rows = RES.rows.filter((r) => {
-    if (!isPart(r)) return false; // services: Integration tab
+    if (!isPart(r)) return false; // services (integration) are quoted apart, not on the page
     if (only && !only.has(r.id)) return false;
     if (!state.q) return true;
     const hay = `${r.id} ${shortName(r, COV_CFG)} ${r.line.purpose ?? ""} ${r.line.component} ${r.line.display_label ?? ""} ${r.option.vendor} ${r.option.model} ${r.option.part_number} ${r.station}`.toLowerCase();
@@ -785,9 +786,10 @@ function visibleRows() {
   return [...rows].sort((a, b) => RES.stations.indexOf(a.station) - RES.stations.indexOf(b.station));
 }
 
-const partName = (r) => (r.replacedBy ? `${r.replacedBy.label} (in place of the ${r.line.component.split(":")[0].toLowerCase()})` : r.line.display_label || r.line.component);
+/** A line for the section's collapsed "Removed" row: not bought, and neither optional nor a design choice's line (those stay in place). */
+const parked = (r) => r.qty <= 0 && !r.line.optional && !DECISIONS.some((d) => d.anchor === r.id);
 
-/** Stations that hold parts (the Services station is on the Integration tab). */
+const partName = (r) => (r.replacedBy ? `${r.replacedBy.label} (in place of the ${r.line.component.split(":")[0].toLowerCase()})` : r.line.display_label || r.line.component);
 
 function renderTable() {
   $("#sort").value = state.sort;
@@ -817,14 +819,23 @@ function renderTable() {
     .map((st) => {
       const sum = RES.byStation.get(st);
       const pct = (mid(sum) / total) * 100;
-      // Lines listed in this section; "3 of 8" when a search or a diagram box narrows it.
-      const shown = rows.filter((r) => r.station === st).length;
-      const all = RES.rows.filter((r) => isPart(r) && r.station === st).length;
+      const mine = rows.filter((r) => r.station === st);
+      const gone = mine.filter(parked);
+      // Lines bought in this section; "3 of 8" when a search or a diagram box narrows it.
+      const shown = mine.filter((r) => r.qty > 0).length;
+      const all = RES.rows.filter((r) => isPart(r) && r.station === st && r.qty > 0).length;
+      // Removed lines: one collapsed row at the bottom, opened by a click, a search, a box filter or an opened line.
+      const open = state.rmOpen.has(st) || !!state.q || !!state.only || gone.some((r) => state.expanded.has(r.id));
+      const rm = gone.length
+        ? `<button type="button" class="b-rm" data-rmopen="${esc(st)}" aria-expanded="${open}" title="Lines not bought: removed by the line-by-line review or the line redesign">Removed (${gone.length})<span class="chev" aria-hidden="true">${open ? "▾" : "▸"}</span></button>${open ? gone.map(rowHtml).join("") : ""}`
+        : "";
+      const inline = mine.filter((r) => !parked(r)).map(rowHtml).join("");
+      if (!all) return `<section class="b-card gone"><div class="b-ghead"><h2>${esc(st)}</h2></div>${inline}${rm}</section>`;
       const pr = sectionProgress(RES.rows.filter((r) => isPart(r) && r.station === st), progCtx());
       const prog = pr.started ? [pr.rfq ? `${pr.sent}/${pr.rfq} RFQs sent` : "", `${pr.ordered}/${pr.lines} ordered`].filter(Boolean).join(" · ") : "";
       return `<section class="b-card">
-        <div class="b-ghead"><h2>${esc(st)} <span class="gcnt" title="Lines in this section">${shown === all ? all : `${shown} of ${all}`}${prog ? ` · ${prog}` : ""}</span></h2><span class="gbar" aria-hidden="true"><i style="width:${Math.min(100, pct).toFixed(1)}%"></i></span><span class="gsum">${range(sum)}</span><span class="gpct" title="Share of parts spend, at the middle of each range">${pct < 1 ? "&lt;1" : Math.round(pct)}%</span></div>
-        ${rows.filter((r) => r.station === st).map(rowHtml).join("")}
+        <div class="b-ghead"><h2>${esc(st)} <span class="gcnt" title="Lines bought in this section">${shown === all ? all : `${shown} of ${all}`}${prog ? ` · ${prog}` : ""}</span></h2><span class="gbar" aria-hidden="true"><i style="width:${Math.min(100, pct).toFixed(1)}%"></i></span><span class="gsum">${range(sum)}</span><span class="gpct" title="Share of parts spend, at the middle of each range">${pct < 1 ? "&lt;1" : Math.round(pct)}%</span></div>
+        ${inline}${rm}
       </section>`;
     })
     .join("");
@@ -862,19 +873,14 @@ function decisionHtml(r) {
 }
 
 /** Spare weeks per scheduled line: the least of the fast and slow cases, from the live schedule. */
-function spareByLine() {
-  const m = new Map();
-  for (const c of ["low", "high"]) for (const it of RES.schedule[c].items) m.set(it.id, Math.min(m.get(it.id) ?? Infinity, it.float));
-  return m;
-}
 /**
- * "Sets go-live" on lines with no spare time in either schedule (computed, so it follows the lead times
- * and the reader's picks). Several lines can tie; the tooltip says how many.
+ * "Sets go-live" on lines with no spare time in both the fast and the slow schedule (computed, so it follows
+ * the lead times and the reader's picks). The slow case gives every quoted line the same lead, so a zero there
+ * alone ties most of them. Several lines can still tie; the tooltip says how many.
  */
 function firstTag(r) {
-  const spare = spareByLine();
-  if (spare.get(r.id) !== 0) return "";
-  const tied = [...spare.values()].filter((f) => f === 0).length;
+  if (!lineSetsGoLive(r.id, RES)) return "";
+  const tied = RES.schedule.high.items.filter((x) => lineSetsGoLive(x.id, RES)).length;
   const it = RES.schedule.high.items.find((x) => x.id === r.id) ?? RES.schedule.low.items.find((x) => x.id === r.id);
   const wait = it.waitReason === "trials" ? "after the food trials" : it.waitReason === "quote" ? "after the quote round" : "at week 0";
   const tip = `Ordered ${wait} (week ${it.order}) and arrives with the last delivery, so any delay moves go-live.${tied > 1 ? ` ${tied} lines are tied like this.` : ""} Send the RFQ at week 0.`;
@@ -906,7 +912,11 @@ function pickEffect(r) {
 let CUR_BOX = null; // diagram box the BOM is filtered to, for the "also on other boxes" tag
 /** Short tags on the collapsed row: only what needs attention. The rest is in the expanded strip. */
 function rowTags(r, fails) {
-  if (r.qty <= 0) return '<span class="tag">not bought</span>';
+  if (r.qty <= 0) {
+    if (removedByRedesign(r.line)) return '<span class="tag" title="Removed by the line redesign: open the line for why">removed in redesign</span>';
+    if (removedSinceOriginal(r.line)) return '<span class="tag" title="Removed by the line-by-line review: see the Savings tab">removed in review</span>';
+    return '<span class="tag">not bought</span>';
+  }
   const t = [];
   if (fails) t.push('<span class="tag bad">fails a food rule</span>');
   const d = DECISIONS.find((x) => x.anchor === r.id);
@@ -977,6 +987,7 @@ function expandHtml(r) {
     r.line.added ? `<p class="b-note">${esc(r.line.added)}</p>` : "",
     o.corrected ? `<p class="corr">${esc(o.corrected)}</p>` : "",
     r.extra ? '<p class="b-note">Comes with the SCARA choice.</p>' : "",
+    redesignNote(r.line),
   ].join("");
   return `<div class="bx">
     <div class="bx-grid">
@@ -992,6 +1003,15 @@ function expandHtml(r) {
     ${notes}${decisionHtml(r)}${pickEffect(r)}
     <div class="bx-act">${itemAction(r)}${n ? `<button type="button" class="btn" data-alt="${esc(r.id)}">Compare ${n} alternative${n > 1 ? "s" : ""} →</button>` : `<button type="button" class="btn ghost" data-alt="${esc(r.id)}">Why this option →</button>`}${sampleItem(r.id) ? `<button type="button" class="btn qbtn" data-quote="${esc(r.id)}">Review quotes (sample)</button>` : ""}${r.line.purpose && partName(r) !== shortName(r, COV_CFG) ? `<span class="b-spec" title="${esc(partName(r))}">${esc(partName(r))}</span>` : ""}</div>
   </div>`;
+}
+
+/** What the line redesign (15-line-redesign, Package B) changed on this line, and what it was before. */
+function redesignNote(line) {
+  const rd = line.redesign;
+  if (!rd) return "";
+  const b = rd.before;
+  const was = b ? ` Before: ${b.default_qty} at ${range(b.extended_default_usd)}.` : "";
+  return `<p class="b-note">Line redesign (${esc(rd.option)}, see <button type="button" class="link" data-view="savings">Savings</button>): ${esc(rd.change.replace(/\.$/, ""))}.${esc(was)}${rd.why ? ` ${esc(rd.why)}` : ""}</p>`;
 }
 
 // ---------- expanded row ----------
@@ -1089,8 +1109,8 @@ function altHtml(r) {
   const cols = opts.map((o, i) => {
     const idx = r.line.options.indexOf(o);
     const plan = i === 0;
-    // The BOM's own first option is priced as the BOM prices it (with any material premium).
-    const price = plan ? r.unit : idx === 0 && !o.qty_price_breaks ? r.line.price_used_usd : o.unit_price_usd;
+    // The line's plan pick is priced as the BOM prices it (price_used_usd, with any material premium); every other option at its own estimate, as model.js does.
+    const price = plan ? r.unit : idx === r.recIndex && !o.qty_price_breaks ? r.line.price_used_usd : o.unit_price_usd;
     const lead = plan ? r.lead : idx === 0 && !o.qty_price_breaks ? r.line.lead_used_weeks : o.lead_time_weeks;
     const pickOk = !plan && canPick && idx >= 0 && pickable(r.line, idx) && !o.scenario_option;
     let after = null;
@@ -1216,6 +1236,7 @@ function asksFor(row) {
   return out;
 }
 // One row per vendor (RFQ) or seller (catalog), in the BOM row style. Click to open its lines.
+const SETS_HINT = "No spare weeks in either the fast or the slow schedule: any delay from this vendor moves go-live.";
 const ORDER_BY_HINT = "Latest week to place the order without moving go-live (the earlier of the fast and slow schedules). Week 0 is the project go-ahead.";
 const span = (x) => `${x[0]}-${x[1]}`;
 const slug = (t) => t.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
@@ -1248,8 +1269,7 @@ function ordRow(g, kind, vendors) {
   const open = state.ordOpen.has(key);
   const v = vendors.get(g.name);
   const share = mid(g.total) / mid(RES.totals.parts);
-  const sets = !!v?.slack && Math.min(v.slack.low, v.slack.high) === 0;
-  const tags = `${sets ? '<span class="otag">Sets go-live</span>' : ""}${v?.flag ? `<span class="otag">${Math.round(v.share * 100)}% of parts</span>` : ""}`;
+  const tags = `${setsGoLive(v) ? `<span class="otag" title="${esc(SETS_HINT)}">Sets go-live</span>` : ""}${v?.flag ? `<span class="otag">${Math.round(v.share * 100)}% of parts</span>` : ""}`;
   const a = DATA.critical_path.assumptions;
   const quotesBack = g.lines.filter((l) => sampleItem(l.row.id)).map((l) => `${sampleItem(l.row.id).quotes.length} quotes back (sample)`);
   const when =
@@ -1287,7 +1307,7 @@ function renderOrder() {
     <nav class="ojump" aria-label="Jump to a list"><button type="button" data-jump="ord-rfq">RFQs to send now <span>${rfq.groups.length}</span></button><button type="button" data-jump="ord-buy">Buy from catalog <span>${buy.groups.length}</span></button></nav>
     <section class="b-card ord" id="ord-rfq"><div class="b-ghead"><h2>RFQs to send now</h2><span class="sr-num">${rfq.groups.length} vendors · most urgent first</span></div>${rfq.groups.map((g) => ordRow(g, "rfq", vendors)).join("")}</section>
     <section class="b-card ord" id="ord-buy"><div class="b-ghead"><h2>Buy from catalog</h2><span class="sr-num">${buy.groups.length} sellers</span></div>${catalogList()}</section>
-    <p class="foot">Parts only: integration services go in one integrator RFQ on the <button type="button" class="link" data-view="integration">Integration</button> tab. Prices are budget ranges in USD, not quotes; the share is of parts spend, at the middle of each range. "Order by" is the latest week to place the order without moving go-live; the RFQ goes out at week 0 so quotes are back in time. Export CSV (top right) saves this whole plan.</p>`;
+    <p class="foot">Parts only: integration services are quoted apart. Prices are budget ranges in USD, not quotes; the share is of parts spend, at the middle of each range. "Order by" is the latest week to place the order without moving go-live; the RFQ goes out at week 0 so quotes are back in time. Export CSV (top right) saves this whole plan.</p>`;
   markJump();
 }
 
@@ -1389,7 +1409,6 @@ function openRfq(key, btn, ids = null, also = false) {
   state.rfqDone = new Set();
   state.quote = null;
   state.alt = null;
-  state.move = null;
   state.rfq = key;
   state.rfqLines = new Set(ids ?? g.lines.map((l) => l.row.id));
   state.rfqOff = new Set();
@@ -1435,7 +1454,6 @@ async function sendRfq(btn) {
 const alsoKeys = () => [...state.rfqAlso].filter((k) => state.rfqMode === "item" || state.rfqLines.has(k.slice(0, k.lastIndexOf(":"))));
 /** The emails in this panel: the plan vendor's (when it is asked), then one per competing vendor. */
 function rfqSteps() {
-  if (state.rfqMode === "integ") return integGroups().map((x) => ({ plan: false, g: x }));
   const g = state.rfq && rfqGroup();
   const alts = altGroups(alsoKeys(), RES.rows, OVR, (row) => ({ asks: asksFor(row) }));
   return [...(g ? [{ plan: true, g }] : []), ...alts.map((x) => ({ plan: false, g: x }))];
@@ -1482,15 +1500,11 @@ function alsoAskHtml(row) {
     })
     .join('<span class="muted"> · </span>')}</div>`;
 }
-const altDraft = (g) =>
-  g.integ
-    ? integrationDraft(g, { name: partName, quoteWeeks: DATA.critical_path.assumptions.rfq_weeks[1], partsBy: wkRange(RES.schedule.partsDelivered), phases: phaseWords() })
-    : rfqDraft(g, g.lines.map((l) => l.row.id), { name: partName, quoteWeeks: DATA.critical_path.assumptions.rfq_weeks[0] });
+const altDraft = (g) => rfqDraft(g, g.lines.map((l) => l.row.id), { name: partName, quoteWeeks: DATA.critical_path.assumptions.rfq_weeks[0] });
 const altSubject = (g) => state.rfqEdits[g.name]?.subject ?? altDraft(g).subject;
 const altBody = (g) => state.rfqEdits[g.name]?.body ?? altDraft(g).body;
 /** A competing vendor's email: its own option's model, part number and asks; no Items list. */
 function altPanelHtml(g, stepper) {
-  if (g.integ) return integPanelHtml(g, stepper);
   const ed = state.rfqEdits[g.name] ?? {};
   const items = g.lines.map((l) => `${l.row.id} ${qtyName(l.row)}`).join(", ");
   const plan = g.lines.map((l) => vendorName(RES.rows.find((r) => r.id === l.row.id).option.vendor, OVR.order_vendors?.rules));
@@ -1517,7 +1531,6 @@ async function sendAlt(btn) {
   const long = url.length > 1800;
   const copied = long && (await copyText(btn, body));
   for (const l of g.lines) state.sent[sentKey(l.row.id, l.row.optIndex)] = 0;
-  if (g.integ) state.integSent.add(g.n);
   state.rfqNote = `Marked as sent to ${g.name} at week 0.${long ? (copied ? " Body copied: paste it if your mail app cut it short." : " The body is long: use Copy if your mail app cut it short.") : ""}`;
   nextStep(g.name);
   writeHash();
@@ -1531,7 +1544,6 @@ function openItemRfq(id, btn) {
   const alts = new Set(altOptions(r, OVR, RULES).map((a) => a.idx));
   state.quote = null;
   state.alt = null;
-  state.move = null;
   state.rfq = planOn ? g.key : null;
   state.rfqLines = new Set(planOn ? linkedIds(id, g, OVR.pick_links?.pairs) : []);
   state.rfqOff = new Set();
@@ -1606,257 +1618,158 @@ function download(table, filename) {
   window.__lastCsv = csv; // read by automated checks
 }
 
-// ---------- suppliers ----------
-// Same look as the BOM rows: a name, one grey line of context, one muted number on the right. Details on click.
-let SUP_MOVES = []; // suggested moves on screen, in display order
+// ---------- shared wording helpers ----------
 const pctText = (x) => (x < 0.01 ? "&lt;1%" : `${Math.round(x * 100)}%`);
-const idList = (ids) => (ids.length > 1 ? `${ids.slice(0, -1).join(", ")} and ${ids.at(-1)}` : ids[0]);
 const lcFirst = (t) => (/^[A-Z][a-z]/.test(t) ? t[0].toLowerCase() + t.slice(1) : t);
 const qtyName = (row) => `${shortName(row, COV_CFG)}${row.qty > 1 ? ` ×${row.qty}` : ""}`;
 const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
 
-function costText(d) {
-  const t = delta(d);
-  if (t === "no cost change") return "same cost";
-  if (t.includes(" to +")) return `${t} in cost`;
-  return t.startsWith("+") ? `adds ${t.slice(1)}` : `saves ${t.slice(1)}`;
-}
-const goSame = (m) => m.goLive.after.low === m.goLive.before.low && m.goLive.after.high === m.goLive.before.high;
-const goText = (m) => (goSame(m) ? "same go-live" : `go-live week ${m.goLive.after.low}-${m.goLive.after.high} (now ${m.goLive.before.low}-${m.goLive.before.high})`);
 const cap = (t) => t[0].toUpperCase() + t.slice(1);
 
-/** One grey sentence: cost and go-live, then the main catch. */
-function moveSentence(m) {
-  const head = costText(m.cost) === "same cost" && goSame(m) ? "Same cost and go-live." : `${cap(costText(m.cost))}; ${goText(m)}.`;
-  const lost = [...new Set(m.lines.filter((l) => m.moving.includes(l.id)).flatMap((l) => l.lost))];
-  let catchText = "";
-  if (m.dependence) catchText = `${m.to} would hold ${pctText(m.toShare.after)} of spend.`;
-  else if (lost.length) catchText = `Not confirmed in writing by ${m.to}: ${lcFirst(lost[0])}${lost.length > 1 ? `, and ${lost.length - 1} more` : ""}.`;
-  else if (!m.removes) catchText = `${m.from} stays on the order for ${plural(m.fromLeft, "other line")}.`;
-  return `${head} ${catchText}`.trim();
-}
-const moveTag = (m) => (m.dependence ? '<span class="otag">More dependence</span>' : m.conditional ? '<span class="otag">Conditional</span>' : "");
+// ---------- savings (how each line was reviewed to bring the parts price down) ----------
+/** "$522k-1.07M": a range whose ends may need different units. */
+const span2 = (x) => (Math.round(x.low) === Math.round(x.high) ? money(x.low) : `${money(x.low)}-${money(x.high).slice(1)}`);
+const firstSentence = (t) => (t.match(/^.*?[.!?](?=\s|$)/)?.[0] ?? t);
+const SV_FIRST = 8; // rows shown before "Show all lines" (All changed only)
 
-function moveRow(m, i) {
-  return `<button type="button" class="sr" data-mvopen="${i}">
-    <span class="sr-l1"><span class="sr-name">${esc(m.from)} → ${esc(m.to)}</span>${moveTag(m)}<span class="sr-num">${m.removes ? "−1 vendor" : "same vendors"}</span></span>
-    <span class="sr-l2">${esc(m.lines.map((l) => qtyName(l.row)).join(", "))}</span>
-    <span class="sr-l3">${esc(moveSentence(m))}</span>
+function savingRow(l) {
+  const kept = !changed(l);
+  const sub = kept ? `<span class="svr-sub">${esc(firstSentence(reviewText(l.reason || l.notes)))}</span>` : "";
+  const tag = !kept && !state.svChal ? `<span class="otag">${esc(tagLabel(l.challenge))}</span>` : "";
+  return `<button type="button" class="svr" data-svline="${esc(l.id)}">
+    <span class="svr-id">${esc(l.id)}</span><span class="svr-name">${esc(l.item)}${sub}</span>${tag}<span class="svr-num">${kept ? "$0" : span2(spread(l.saving))}</span>
   </button>`;
 }
 
-/** Companies on the order: group labels that stand for several vendors (MIXED) don't count. */
-const realVendors = (res) => suppliers(res, OVR).filter((v) => !MIXED.has(v.name)).length;
+/** A reviewed line (CH-07) or a line redesign change (R1), for the side panel. */
+const svItem = (id) => (id ? DATA.savings.lines.find((l) => l.id === id) ?? DATA.savings.redesign.changes.find((c) => c.id === id) : undefined);
 
-function renderSuppliers() {
-  SUP_MOVES = moves(DATA, OVR, state.sel, state.picks, RES);
-  const drops = SUP_MOVES.map((m, i) => [m, i]).filter(([m]) => m.removes);
-  // Every move that drops a vendor, taken together.
-  const all = Object.assign({}, state.picks, ...drops.map(([m]) => m.picks));
-  const after = compute(DATA, OVR, state.sel, all);
-  const before = realVendors(RES);
-  const g0 = RES.schedule.goLive;
-  const g1 = after.schedule.goLive;
-  const cost = delta(sub(after.totals.parts, RES.totals.parts));
-  const cond = drops.filter(([m]) => m.conditional).length;
-  const summary = drops.length
-    ? `${before} vendors today → ${realVendors(after)} if you take all ${drops.length} moves · ${cost === "no cost change" ? "same cost" : cost} · go-live ${g1.low === g0.low && g1.high === g0.high ? "same" : `week ${g1.low}-${g1.high}`} · ${cond} of ${drops.length} need written confirmation first`
-    : `${before} vendors · no line can move to a vendor already on the order`;
-  const quoted = drops.filter(([m]) => m.lines.some((l) => l.row.path === "rfq"));
-  const catalog = drops.filter(([m]) => !m.lines.some((l) => l.row.path === "rfq"));
-  const lm = state.lastMove;
-  const moved = lm
-    ? `<div class="moved">Moved ${esc(idList(lm.ids))} to ${esc(lm.to)}${lm.removes ? `; ${esc(lm.from)} is off the order` : ""}. The BOM, order plan and totals now use ${esc(lm.to)}. <button type="button" class="link" data-moveundo>Undo</button></div>`
+function redesignRow(c) {
+  return `<button type="button" class="svr" data-svline="${esc(c.id)}">
+    <span class="svr-id">${esc(c.id)}</span><span class="svr-name">${esc(c.title)}</span><span class="otag">${esc(tagLabel(c.assumption_tag))}</span><span class="svr-num">${span2(spread(c.saving_usd))}</span>
+  </button>`;
+}
+
+// Two stages: the line-by-line review (13), then the line redesign (15), which starts from the review's after-figure.
+// Each stage also counts the lines added on this page (RE-04), so the last stage is the rail's Parts figure.
+function renderSavings() {
+  const sv = DATA.savings;
+  const rd = sv.redesign;
+  const n = challengeCounts(sv);
+  const extra = addedParts();
+  const start = add(sv.baseline_parts_usd, extra);
+  const mid1 = add(sv.totals_usd.parts_after, extra);
+  const end = add(rd.parts_after_usd, extra);
+  const total = sub(start, end);
+  const pct = Math.round(((total.low + total.high) / (start.low + start.high)) * 100);
+  const chip = (key, label) => `<button type="button" class="svf-b" data-svchal="${key}" aria-pressed="${state.svChal === key}">${esc(label)} <span>${n[key]}</span></button>`;
+  const rows = savingRows(sv, state.svChal);
+  const cut = !state.svChal && !state.svAll && rows.length > SV_FIRST;
+  const stage = (label, x, saved) => `<div class="sv-st"><div class="sv-lbl">${label}</div><b>${range(x)}</b>${saved ? `<span class="sv-saved">saved ${range(saved)}</span>` : ""}</div>`;
+  const arrow = '<span class="sv-arr" aria-hidden="true">→</span>';
+  $("#v-savings").innerHTML = `
+    <div class="sv-intro"><h2>How the estimate came down</h2><p>Two passes cut the parts estimate. First each BOM line was reviewed and the assumption behind its price challenged. Then the line itself was redesigned around fewer robots. This tab only explains the methods; the other tabs already use the final figures, and nothing here needs action.</p></div>
+    <div class="sv-top">
+      <div class="sv-stages">${stage("Original BOM", start)}${arrow}${stage("1. After the line-by-line review", mid1, sv.totals_usd.saving)}${arrow}${stage("2. After the line redesign", end, rd.saving_usd)}</div>
+      <p class="sv-sub">Saved ${range(total)} in all, about ${pct}%.</p>
+    </div>
+    <section class="b-card sv-card">
+      <div class="sv-h"><h2>1. Line-by-line review</h2><span class="sv-hs">saved ${range(sv.totals_usd.saving)}</span></div>
+      <p class="sv-sub">${sv.lines.length} lines reviewed: ${n[""]} changed, ${n.kept} kept. ${span2(sv.conditional_usd)} of the saving rests on a trial or on a vendor, plant or layout answer.</p>
+      <div class="svf" role="group" aria-label="Filter by the assumption challenged">${chip("", "All changed")}${CHALLENGES.map((c) => chip(c.key, c.label)).join("")}${chip("kept", "Kept")}</div>
+      ${(cut ? rows.slice(0, SV_FIRST) : rows).map(savingRow).join("")}
+      ${cut ? `<div class="svr-more"><button type="button" class="link" data-svall>Show all ${rows.length} lines</button></div>` : ""}
+    </section>
+    <section class="b-card sv-card">
+      <div class="sv-h"><h2>2. Line redesign</h2><span class="sv-hs">saved ${range(rd.saving_usd)}</span></div>
+      <p class="sv-sub">${rd.changes.length} changes to the line itself, made after the review: two robots instead of four plus a gantry, and Operator 2 unloads by hand. The BOM tab's line diagram shows both designs: <button type="button" class="link" data-view="bom">compare them</button>.</p>
+      ${redesignRows(sv).map(redesignRow).join("")}
+    </section>
+    <p class="foot">Parts only. Each saving is the old price less the new one, low end against low end and high end against high end. In the review, a line's saving includes the knock-on changes it caused; in the redesign, each change lists every BOM line it touched.</p>`;
+}
+/** Lines added on this page (overrides.added_lines, RE-04) at the plan's prices: counted in every stage of the top line. */
+function addedParts() {
+  const ids = new Set((OVR.added_lines?.lines ?? []).map((l) => l.id));
+  return BASE.rows.filter((r) => ids.has(r.id) && r.qty > 0).reduce((a, r) => add(a, r.ext), { low: 0, high: 0 });
+}
+
+function savingPanelHtml(l) {
+  const kept = !changed(l);
+  const sub = [l.id, tagLabel(l.challenge), kept ? "no saving" : `saves ${span2(spread(l.saving))}`].join(" · ");
+  const block = (title, html) => (html ? `<section class="svp-b"><h3>${title}</h3>${html}</section>` : "");
+  const asks = l.assumptions.map((a) => `<li>${a.tag !== "other" ? `<span class="otag">${esc(tagLabel(a.tag))}</span> ` : ""}${esc(reviewText(a.text))}</li>`).join("");
+  // A price the review gave only in words ("~$5.0-10.6k", "Price from the RFQ") is shown as written.
+  const cost = (usd, text) => (usd ? span2(usd) : esc(reviewText(text ?? "")) || "–");
+  const ba = [
+    [kept ? "Kept" : "Before", l.before.option, cost(l.before.usd)],
+    ...(kept ? [] : [["After", l.after.option, cost(l.after.usd, l.after.text)]]),
+  ].map(([k, what, c]) => `<tr><th>${k}</th><td>${esc(reviewText(what))}</td><td class="svp-usd">${c}</td></tr>`).join("");
+  const savedRow = kept ? "" : `<tr><th>Saved</th><td></td><td class="svp-usd svp-saved">${span2(spread(l.saving))}</td></tr>`;
+  const risk = l.after.risk ? reviewText(l.after.risk) : l.risk_level ? cap(l.risk_level) : "";
+  const share = spread(l.conditional_share);
+  const cond = l.conditional.length
+    ? `${l.conditional.map((c) => `<p>${esc(reviewText(c))}</p>`).join("")}${share.high > 0 ? `<p class="muted">${span2(share)} of this line's saving rests on it.</p>` : ""}`
     : "";
-  $("#v-suppliers").innerHTML = `
-    <p class="sup-sum">${esc(summary)}</p>
-    ${moved}
-    <section class="b-card">
-      <div class="b-ghead"><h2>Quoted vendors (RFQ)</h2><span class="sr-num">${quoted.length}</span></div>
-      <p class="sup-note">Each move puts a vendor's lines with a vendor already on the order, using an option that passes the food rules. Open one to choose which lines to move.</p>
-      ${quoted.length ? quoted.map(([m, i]) => moveRow(m, i)).join("") : '<p class="sup-note">None left.</p>'}
-    </section>
-    <section class="b-card">
-      <div class="b-ghead"><button type="button" class="fv-toggle" data-fvcat aria-expanded="${state.fvCat}"><span class="chev" aria-hidden="true">${state.fvCat ? "▾" : "▸"}</span><h2>Small catalog buys</h2></button><span class="sr-num">${catalog.length}</span></div>
-      ${state.fvCat ? (catalog.length ? catalog.map(([m, i]) => moveRow(m, i)).join("") : '<p class="sup-note">None left.</p>') : ""}
-    </section>
-    <p class="foot">Parts vendors only (integration is quoted separately). Only moves that take a vendor off the order are listed. Each is scored by rerunning the plan with those lines picked from the other vendor. Bundle discounts are not assumed: ask for them in the RFQ. Vendor spend, share and slack are on the Order plan rows.</p>`;
-}
-
-// ---------- move side panel ----------
-const curMove = () => SUP_MOVES.find((m) => m.key === state.move);
-function movePanelHtml(m) {
-  const blocks = linkGroups(m, OVR);
-  const ticked = m.lines.filter((l) => !state.mvOff.has(l.id)).map((l) => l.id);
-  const s = scoreMove(DATA, OVR, state.sel, state.picks, RES, m, ticked);
-  const after = compute(DATA, OVR, state.sel, m.picks); // every line moved: the proposed price and lead
-  const first = blocks[0].map((l) => lcFirst(shortName(l.row, COV_CFG)))[0];
-  const title = `Move ${first}${m.lines.length > 1 ? ` and ${plural(m.lines.length - 1, "more line")}` : ""} to ${m.to}`;
-  const table = (l) => {
-    const now = l.row;
-    const nx = after.rows.find((x) => x.id === l.id);
-    const rows = [
-      ["Model", esc(now.option.model), esc(l.option.model)],
-      ["Price", range(now.ext), range(nx.ext)],
-      ["Lead time", weeks(now.lead), weeks(nx.lead)],
-      ["Food rules", ruleChips(foodRules(now.option, now.line.food_exposure), true) || "–", ruleChips(foodRules(l.option, now.line.food_exposure), true) || "–"],
-      ["Why", esc(now.option.why ?? ""), esc(l.option.why ?? "") + (l.lost.length ? `<span class="mvl">Not confirmed in writing: ${esc(l.lost.join("; "))}</span>` : "")],
-    ];
-    return `<table class="mvt"><caption>${esc(l.id)} ${esc(qtyName(now))}</caption><thead><tr><th></th><th>Now: ${esc(m.from)}</th><th>Proposed: ${esc(m.to)}</th></tr></thead><tbody>${rows.map(([k, a, b]) => `<tr><th>${k}</th><td>${a}</td><td>${b}</td></tr>`).join("")}</tbody></table>`;
-  };
-  const blockHtml = (b) => {
-    const ids = b.map((l) => l.id);
-    const on = !ids.some((id) => state.mvOff.has(id));
-    return `<section class="mvb${on ? "" : " off"}">
-      <label class="mvb-h"><input type="checkbox" data-mvtick="${esc(ids.join(","))}"${on ? " checked" : ""}> <b>${esc(b.map((l) => qtyName(l.row)).join(" + "))}</b>${b.length > 1 ? '<span class="muted">move together</span>' : ""}</label>
-      ${b.map(table).join("")}
-    </section>`;
-  };
-  const leaves = s.removes ? `${m.from} leaves the order` : `${m.from} stays on the order (${plural(s.fromLeft, "line")})`;
-  const foot = ticked.length
-    ? `Moving ${s.moving.length} of ${m.lines.length} · ${leaves} · ${cap(costText(s.cost))} · ${goSame(s) ? "Same go-live" : cap(goText(s))}`
-    : "Tick at least one line to move";
-  return `<div class="dr-head"><div><h2 id="dr-title">${esc(title)}</h2><small>${esc(moveSentence(m))}</small></div><button type="button" class="btn" data-qclose>Close</button></div>
-    ${blocks.map(blockHtml).join("")}
-    <div class="mv-foot"><span>${esc(foot)}</span><span class="mv-btns"><button type="button" class="btn ghost" data-qclose>Cancel</button><button type="button" class="btn primary" data-mvapply${ticked.length ? "" : " disabled"}>Apply</button></span></div>`;
-}
-
-function applyMove() {
-  const m = curMove();
-  const ticked = m.lines.filter((l) => !state.mvOff.has(l.id)).map((l) => l.id);
-  const s = scoreMove(DATA, OVR, state.sel, state.picks, RES, m, ticked);
-  state.lastMove = { to: m.to, from: m.from, ids: s.moving, removes: s.removes, prev: { ...state.picks } };
-  state.picks = { ...s.picks };
-  state.move = null;
-  state.mvOff = new Set();
-  writeHash();
-  render();
-  window.scrollTo({ top: 0 });
-}
-
-function exportSuppliersCsv() {
-  const list = suppliers(RES, OVR);
-  const head = ["vendor", "how_bought", "lines", "line_ids", "spend_low_usd", "spend_high_usd", "share_of_parts_pct", "can_slip_fast_wk", "can_slip_slow_wk", "tightest_line", "no_backup_lines", "could_also_supply"];
-  const n = (v) => String(Math.round(v * 100) / 100);
-  const body = list.map((v) => [
-    v.name, v.paths.map((p) => PATH_LABEL[p]).join("; "), v.rows.length, v.rows.map((x) => x.id).join(" "), n(v.total.low), n(v.total.high), n(v.share * 100),
-    v.slack?.low ?? "", v.slack?.high ?? "", v.setBy?.id ?? "", v.noBackup.join(" "),
-    SUP_MOVES.filter((m) => m.to === v.name).map((m) => `${m.lines.map((l) => l.id).join(" ")} from ${m.from}${m.removes ? " (drops that vendor)" : ""}`).join("; "),
-  ]);
-  download([head, ...body], "cheese-line-suppliers.csv");
-}
-
-// ---------- integration (services quoted apart from the parts) ----------
-/** The schedule after the parts: each phase's start and end week per case (model.js schedule()). */
-function phaseList() {
-  const a = DATA.critical_path.assumptions;
-  const s = RES.schedule;
-  const at = (f) => ({ low: f(s.low), high: f(s.high) });
-  return [
-    { label: "Parts arriving", dur: null, start: at(() => 0), end: at((c) => c.lastDelivery) },
-    { label: "Assembly and debug", dur: a.assembly_debug_weeks, start: at((c) => c.lastDelivery), end: at((c) => c.assemblyEnd) },
-    { label: "Factory acceptance test (FAT)", short: "Factory test (FAT)", dur: a.fat_weeks, start: at((c) => c.fatStart), end: at((c) => c.fatEnd) },
-    { label: "Ship and install", dur: a.ship_install_weeks, start: at((c) => c.fatEnd), end: at((c) => c.shipEnd) },
-    { label: "Site acceptance test (SAT)", short: "Site test (SAT)", dur: a.sat_weeks, start: at((c) => c.shipEnd), end: at((c) => c.goLive), last: true },
-  ];
-}
-/** The phases after the parts, as words for the integrator RFQ: "assembly and debug 4-8 weeks", ... */
-const phaseWords = () => [...phaseList().slice(1).map((p) => `${lcFirst(p.label)} ${span(p.dur)} weeks`), `go-live by week ${wkRange(RES.schedule.goLive)}`];
-
-/** One integrator RFQ per integrator asked: the same services lines, a placeholder name the buyer fills in. */
-const integGroups = () => Array.from({ length: state.integN }, (_, n) => ({ ...INTEG, key: `integ:${n}`, name: `Integrator ${n + 1}`, integ: true, n }));
-const integStatus = () => (state.integSent.size ? `Sent to ${state.integSent.size} of ${state.integN} · replies due week ${span(DATA.critical_path.assumptions.rfq_weeks)}` : "Not sent yet · needed at week 0");
-
-function openIntegRfq(btn) {
-  state.quote = null;
-  state.alt = null;
-  state.move = null;
-  state.rfq = null;
-  state.rfqMode = "integ";
-  state.rfqLines = new Set();
-  state.rfqAlso = new Set();
-  state.rfqEdits = {};
-  state.rfqDone = new Set([...state.integSent].map((n) => `Integrator ${n + 1}`));
-  const next = integGroups().findIndex((g) => !state.integSent.has(g.n));
-  state.rfqStep = next >= 0 ? next : 0;
-  state.rfqNote = "";
-  opener = btn;
-  writeHash();
-  renderDrawer();
-  $("#drawer [name=altto]")?.focus();
-}
-
-/** Send RFQ panel for one integrator: To, subject and body per integrator, the services packet and the parts list. */
-function integPanelHtml(g, stepper) {
-  const ed = state.rfqEdits[g.name] ?? {};
-  const sent = state.integSent.has(g.n);
-  return `<div class="dr-head"><div><h2 id="dr-title">Send RFQ: ${esc(g.name)}</h2><small>Integration · ${plural(g.lines.length, "service line")} · one turnkey quote${sent ? " · sent" : ""}</small></div><button type="button" class="btn" data-qclose>Close</button></div>
-    <div class="rf">
-      ${stepper}
-      <p class="rf-more">The same RFQ goes to each integrator, so the turnkey totals compare like for like. The BOM names no integrators: fill in each email's To and the greeting.</p>
-      <label class="rf-f"><span>To</span><span class="rf-to"><input type="email" name="altto" value="${esc(ed.to ?? "")}" placeholder="Integrator's sales email"></span></label>
-      <label class="rf-f"><span>Subject</span><input type="text" name="altsubj" value="${esc(altSubject(g))}"></label>
-      <label class="rf-f"><span>Body</span><textarea name="altbody" rows="18">${esc(altBody(g))}</textarea></label>
-      <div class="rf-f"><span>Attach</span><span><button type="button" class="link" data-altcsv>${esc(slug(g.name))}-rfq.csv</button> <span class="muted">· the services lines and their scope</span><br><button type="button" class="link" data-integparts>cheese-line-parts-list.csv</button> <span class="muted">· the parts we buy, with vendor, model and quantity (no budget figures)</span></span></div>
-      <div class="rf-foot"><span class="muted">${esc(state.rfqNote)}</span><span class="mv-btns"><button type="button" class="btn" data-altcopy>Copy</button><button type="button" class="btn primary" data-altsend>${sent ? "Send again" : "Send RFQ"}</button></span></div>
+  const also = l.also.map((id) => `<button type="button" class="link" data-svline="${esc(id)}">${esc(id)} ${esc(DATA.savings.lines.find((x) => x.id === id)?.item ?? "")}</button>`).join(" · ");
+  const opts = l.options.length
+    ? `<details class="svp-opts"><summary>Options considered (${l.options.length})</summary><table class="mvt"><thead><tr><th>Option</th><th>Cost</th><th>Risk</th></tr></thead><tbody>${l.options
+        .map((o) => `<tr${o.pick ? ' class="pick"' : ""}><td>${esc(reviewText(o.label))}${o.pick ? ' <span class="otag">Pick</span>' : ""}</td><td class="svp-usd">${cost(o.usd, o.text)}</td><td>${esc(reviewText(o.risk ?? ""))}</td></tr>`)
+        .join("")}</tbody></table></details>`
+    : "";
+  return `<div class="dr-head"><div><h2 id="dr-title">${esc(l.item)}</h2><small>${esc(sub)}</small></div><button type="button" class="btn" data-qclose>Close</button></div>
+    <div class="svp">
+      ${block("Assumptions challenged", asks ? `<ul class="svp-as">${asks}</ul>` : "")}
+      ${block(kept ? "Why it stays" : "What we found", l.reason ? `<p>${esc(reviewText(l.reason))}</p>` : l.notes ? `<p>${esc(reviewText(l.notes))}</p>` : "")}
+      ${block(kept ? "Price" : "Before and after", `<table class="mvt svp-ba"><tbody>${ba}${savedRow}</tbody></table>`)}
+      ${block("Risk", risk ? `<p>${esc(risk)}</p>` : "")}
+      ${block("Depends on", cond)}
+      ${block("Also changed by this", also ? `<p>${also}</p>` : "")}
+      ${opts}
     </div>`;
 }
 
-/** Review quotes: the integrator RFQ as one waiting row. */
-function integWaitRow() {
-  if (!INTEG.lines.length) return "";
-  const items = INTEG.lines.map((l) => `${l.row.id} ${partName(l.row)}`).join(" · ");
-  const st = state.integSent.size ? `Sent to ${state.integSent.size} of ${state.integN} integrators<small>reply due week ${span(DATA.critical_path.assumptions.rfq_weeks)}</small>` : `Not sent yet<small>${whenText(0)} · Integration tab</small>`;
-  return `<tr class="row"><td class="c-part"><div class="nm">Integrators (integration services)</div><div class="vendor clamp" title="${esc(items)}">${esc(items)}</div></td><td class="c-price"><span class="lb">Budget </span><b>${range(INTEG.total)}</b></td><td class="c-st"><span class="lb">Status </span>${st}</td></tr>`;
-}
-
-function renderIntegration() {
-  const sch = RES.schedule;
-  const max = Math.max(8, Math.ceil((sch.goLive.high + 1) / 8) * 8);
-  const pos = (a, b) => `left:${((a / max) * 100).toFixed(2)}%;width:${(((b - a) / max) * 100).toFixed(2)}%`;
-  const rows = INTEG.lines
-    .map(({ row }) => `<div class="vl"><span class="b-id">${esc(row.id)}</span><div class="b-part">${esc(shortName(row, COV_CFG))}<span class="b-pu">${esc(row.line.purpose ?? "")}</span>${basisNote(`Price, ${esc(lcFirst(tierLabel(row.option)))}`, priceWhy(row.option))}</div><span class="sr-num">${range(row.ext)}<small class="ig-tier">${esc(tierLabel(row.option))}</small></span></div>`)
+/** Side panel for one line redesign change (15-line-redesign.json structural_changes). */
+function redesignPanelHtml(c) {
+  const sub = [c.id, tagLabel(c.assumption_tag), `saves ${span2(spread(c.saving_usd))}`].join(" · ");
+  const block = (title, html) => (html ? `<section class="svp-b"><h3>${title}</h3>${html}</section>` : "");
+  const cost = (x) => (x.low || x.high ? span2(x) : "–");
+  const name = (d) => {
+    const row = RES.rows.find((r) => r.id === d.line_id);
+    return row ? shortName(row, COV_CFG) : d.item;
+  };
+  const share = (d) => (d.share_of_line_change < 1 ? ` <span class="muted">(${Math.round(d.share_of_line_change * 100)}% of this line's change)</span>` : "");
+  const lines = c.line_detail
+    .map((d) => `<tr><td><span class="svp-id">${esc(d.line_id)}</span> ${esc(name(d))}${share(d)}</td><td class="svp-q">${d.qty_before} → ${d.qty_after}</td><td class="svp-usd">${cost(d.before_usd)}</td><td class="svp-usd">${cost(d.after_usd)}</td></tr>`)
     .join("");
-  const seg = [2, 3].map((n) => `<button type="button" data-integn="${n}" aria-pressed="${state.integN === n}">${n}</button>`).join("");
-  const tl = phaseList()
-    .map((p) => `<div class="tl-r"><span class="tl-l" title="${esc(p.label)}">${esc(p.short ?? p.label)}${p.dur ? `<small>${span(p.dur)} wk</small>` : ""}</span><span class="tl-t" aria-hidden="true"><i class="tl-f" style="${pos(p.start.low, p.end.low)}"></i><i class="tl-s" style="${pos(p.start.high, p.end.high)}"></i></span><span class="tl-w">${p.last ? "go-live" : "ends"} week ${wkRange(p.end)}</span></div>`)
-    .join("");
-  const ticks = Array.from({ length: max / 8 + 1 }, (_, i) => `<span style="left:${((i * 8) / max) * 100}%">${i * 8}</span>`).join("");
-  $("#v-integration").innerHTML = `
-    <section class="b-card">
-      <div class="b-ghead"><h2>Services</h2><span class="gsum">${range(INTEG.total)}</span></div>
-      ${rows || '<p class="sup-note">No services lines.</p>'}
-    </section>
-    <section class="b-card">
-      <div class="b-ghead"><h2>Choose an integrator</h2></div>
-      <p class="sup-note">Send one RFQ covering all ${plural(INTEG.lines.length, "line")} to two or three integrators and compare their turnkey totals. The BOM names no integrators, so each email starts with a blank To and a placeholder greeting.</p>
-      <div class="ig-ask"><span class="muted">Integrators to ask</span><span class="seg" role="group" aria-label="Integrators to ask">${seg}</span><button type="button" class="btn${state.integSent.size === state.integN ? "" : " primary"}" data-integrfq>${state.integSent.size === state.integN ? "Sent ✓" : `Send RFQ to ${state.integN} integrators`}</button><span class="muted">${esc(integStatus())}</span></div>
-    </section>
-    <section class="b-card">
-      <div class="b-ghead"><h2>Schedule</h2></div>
-      <p class="sup-note">Parts delivered by week ${wkRange(sch.partsDelivered)}, then integration: go-live week ${wkRange(sch.goLive)}.</p>
-      <div class="tl-key"><span><i class="tl-sw f"></i>Fast case</span><span><i class="tl-sw s"></i>Slow case</span></div>
-      <div class="tl">${tl}<div class="tl-r tl-ax" aria-hidden="true"><span></span><span class="tl-ticks">${ticks}</span><span></span></div></div>
-      <p class="sup-note">Week 0 is the go-ahead. Engineering (SV-02) runs alongside the parts and isn't counted in these dates.</p>
-    </section>
-    <p class="foot">Prices are budget ranges in USD built from rate estimates, not quotes. The phase lengths come from the lead-time basis; go-live is the end of the SAT. Export CSV (top right) saves this tab.</p>`;
-  markMore($("#v-integration"));
+  const foot = `<tr class="svp-tot"><th>Total</th><td></td><td class="svp-usd">${span2(c.before_usd)}</td><td class="svp-usd">${span2(c.after_usd)}</td></tr><tr><th>Saved</th><td></td><td></td><td class="svp-usd svp-saved">${span2(spread(c.saving_usd))}</td></tr>`;
+  const none = (t) => !t || /^None\.?$/.test(t.trim());
+  return `<div class="dr-head"><div><h2 id="dr-title">${esc(c.title)}</h2><small>${esc(sub)}</small></div><button type="button" class="btn" data-qclose>Close</button></div>
+    <div class="svp">
+      ${block("Assumption challenged", `<ul class="svp-as"><li><span class="otag">${esc(tagLabel(c.assumption_tag))}</span> ${esc(reviewText(c.assumption_challenged))}</li></ul>`)}
+      ${block("What changed", `<p>${esc(reviewText(c.reasoning))}</p>`)}
+      ${block("Why one combined tool, not a tool changer", c.why_not_tool_changer ? `<p>${esc(reviewText(c.why_not_tool_changer))}</p>` : "")}
+      ${block("Payload check", c.payload_check ? `<p>${esc(reviewText(c.payload_check))}</p>` : "")}
+      ${block("Before and after", `<table class="mvt svp-ba svp-lines"><thead><tr><th>Line</th><th>Qty</th><th class="svp-usd">Before</th><th class="svp-usd">After</th></tr></thead><tbody>${lines}${foot}</tbody></table>`)}
+      ${block("Plates per hour", none(c.throughput) ? "" : `<p>${esc(reviewText(c.throughput))}</p>`)}
+      ${block("Risk", `<p>${esc(reviewText(c.risk))}</p>`)}
+      ${block("Depends on", none(c.condition) ? "" : `<p>${esc(reviewText(c.condition))}</p>`)}
+    </div>`;
 }
 
-function exportIntegrationCsv() {
-  const n = (v) => String(Math.round(v * 100) / 100);
-  const head = ["kind", "id", "name", "detail", "low_usd", "high_usd", "fast_start_wk", "fast_end_wk", "slow_start_wk", "slow_end_wk", "sent"];
-  const lines = INTEG.lines.map(({ row }) => ["service", row.id, partName(row), row.option.model, n(row.ext.low), n(row.ext.high), "", "", "", "", state.sent[sentKey(row.id, row.optIndex)] !== undefined ? "yes" : ""]);
-  const phases = phaseList().map((p, i) => ["phase", i + 1, p.label, p.dur ? `${span(p.dur)} wk` : "", "", "", p.start.low, p.end.low, p.start.high, p.end.high, ""]);
-  const asked = integGroups().map((g) => ["integrator", g.n + 1, g.name, "fill in the name and email", "", "", "", "", "", "", state.integSent.has(g.n) ? "yes" : ""]);
-  download([head, ...lines, ...phases, ...asked], "cheese-line-integration.csv");
-}
-
-/** Parts list for the integrator RFQ: every bought part with vendor, model and quantity, no budget figures. */
-function exportPartsList() {
-  const head = ["our_ref", "station", "part", "vendor", "model", "part_number", "qty"];
-  const body = RES.rows.filter((r) => isPart(r) && r.qty > 0).map((r) => [r.id, r.station, partName(r), r.option.vendor, r.option.model, r.option.part_number, r.qty]);
-  download([head, ...body], "cheese-line-parts-list.csv");
+function exportSavingsCsv() {
+  const head = ["stage", "line_id", "item", "assumption_type", "saving_low_usd", "saving_high_usd", "before_option", "before_low_usd", "before_high_usd", "after_option", "after_low_usd", "after_high_usd", "after_cost_as_written", "depends_on", "assumptions_challenged"];
+  const body = DATA.savings.lines.map((l) => [
+    "line-by-line review", l.id, l.item, tagLabel(l.challenge), l.saving.low, l.saving.high,
+    reviewText(l.before.option), l.before.usd.low, l.before.usd.high, reviewText(l.after.option), l.after.usd?.low ?? "", l.after.usd?.high ?? "", reviewText(l.after.text ?? ""),
+    l.conditional.map(reviewText).join(" | "), l.assumptions.map((a) => reviewText(a.text)).join(" | "),
+  ]);
+  // Redesign changes: the lines they touch go in the item column; before and after are the touched lines' totals.
+  const redesign = DATA.savings.redesign.changes.map((c) => [
+    "line redesign", c.id, `${c.title} (lines ${c.lines.join(" ")})`, tagLabel(c.assumption_tag), c.saving_usd.low, c.saving_usd.high,
+    "", c.before_usd.low, c.before_usd.high, "", c.after_usd.low, c.after_usd.high, "",
+    reviewText(c.condition ?? ""), reviewText(c.assumption_challenged),
+  ]);
+  download([head, ...body, ...redesign], "cheese-line-savings.csv");
 }
 
 // ---------- quotes (sample replies) ----------
@@ -1912,7 +1825,7 @@ function renderQuotes() {
           : best >= 0
             ? `Suggested: ${item.quotes[best].vendor} at ${range(scores[best].comparable)} all-in${over(scores[best]) > 0 ? `, ${money(over(scores[best]))} over the ${range(row.ext)} budget` : `, within the ${range(row.ext)} budget`}.`
             : "No quote is firm and meets every requirement yet.";
-      const crit = RES.schedule.high.items.find((x) => x.id === row.id)?.float === 0;
+      const crit = lineSetsGoLive(row.id, RES);
       return `<button type="button" class="qr" data-quote="${esc(item.line)}">
         <span class="b-id">${esc(row.id)}</span>
         <span class="qr-main"><span class="qr-l1"><span class="qr-name">${esc(shortName(row, COV_CFG))}</span>${crit ? '<span class="otag">Sets go-live</span>' : ""}</span><span class="b-pu">${esc(row.line.purpose ?? "")}</span><span class="qr-l3">${esc(verdict)}</span></span>
@@ -1931,9 +1844,9 @@ function renderQuotes() {
         .join("");
       return `<tr class="row"><td class="c-part"><div class="nm">${esc(g.name)}</div><div class="vendor clamp" title="${esc(items)}">${esc(items)}</div></td><td class="c-price"><span class="lb">Budget </span><b>${range(g.total)}</b></td><td class="c-st"><span class="lb">Status </span>${sentStatus(g, state.sent).all ? `Sent<small>reply due week ${span(a.rfq_weeks)}</small>` : sentStatus(g, state.sent).sent ? `${vendorSent(g)}<small>${whenText(g.orderBy)}</small>` : `Not sent yet<small>${whenText(g.orderBy)}</small>`}${awaiting}</td></tr>`;
     })
-    .join("") + integWaitRow();
+    .join("");
   $("#v-quotes").innerHTML = `
-    <p class="sample"><b>Sample data.</b> ${esc(SQ.note)}</p>
+    <p class="sample"><b>Sample data.</b> ${esc(SQ.note)}${SQ.items.filter((x) => x.budget_note).map((x) => ` ${esc(x.line)}: ${esc(x.budget_note)}`).join("")}</p>
     <section class="b-card"><div class="b-ghead"><h2>Ready to compare</h2><span class="sr-num">${SQ.items.length}</span></div>${ready}</section>
     <h2>Waiting for replies <small>quotes due week ${span(a.rfq_weeks)}</small></h2>
     <table class="bom wait">
@@ -1988,17 +1901,16 @@ function closeQuote() {
     if (opener?.isConnected) opener.focus();
     return;
   }
-  if (state.rfq || state.rfqMode) {
-    state.rfq = null;
-    state.rfqMode = null;
+  if (state.svLine) {
+    state.svLine = null;
     writeHash();
     renderDrawer();
     if (opener?.isConnected) opener.focus();
     return;
   }
-  if (state.move) {
-    state.move = null;
-    state.mvOff = new Set();
+  if (state.rfq || state.rfqMode) {
+    state.rfq = null;
+    state.rfqMode = null;
     writeHash();
     renderDrawer();
     if (opener?.isConnected) opener.focus();
@@ -2053,15 +1965,15 @@ function renderDrawer() {
   }
   const item = state.quote && sampleItem(state.quote);
   const alt = !item && state.alt && RES.rows.find((r) => r.id === state.alt);
-  const mv = !item && !alt && state.move && state.view === "suppliers" && curMove();
-  const rq = !item && !alt && !mv && state.rfqMode && rfqSteps().length > 0;
-  document.body.classList.toggle("noscroll", !!(item || alt || mv || rq));
-  if (alt || mv || rq) {
+  const rq = !item && !alt && state.rfqMode && rfqSteps().length > 0;
+  const sv = !item && !alt && !rq && state.svLine && state.view === "savings" && svItem(state.svLine);
+  document.body.classList.toggle("noscroll", !!(item || alt || rq || sv));
+  if (alt || rq || sv) {
     const panel = dr.querySelector(".dr-panel");
     const top = panel.scrollTop;
     const wasOpen = !dr.hidden;
     dr.hidden = false;
-    panel.innerHTML = alt ? altHtml(alt) : mv ? movePanelHtml(mv) : rfqHtml();
+    panel.innerHTML = alt ? altHtml(alt) : rq ? rfqHtml() : sv.line_detail ? redesignPanelHtml(sv) : savingPanelHtml(sv);
     if (wasOpen) panel.scrollTop = top;
     return;
   }
@@ -2165,7 +2077,7 @@ function drawerHtml(item) {
       <div><h2 id="dr-title">${esc(item.line)} ${esc(partName(prow))}: compare quotes</h2><small>Budget ${range(budget)} · plan go-live week ${g.low}-${g.high} · ${n} quotes</small></div>
       <button type="button" class="btn" data-qclose aria-label="Close">Close</button>
     </div>
-    <p class="sample"><b>Sample quotes, not real.</b> ${esc(SQ.note)}</p>
+    <p class="sample"><b>Sample quotes, not real.</b> ${esc(SQ.note)}${item.budget_note ? ` ${esc(item.budget_note)}` : ""}</p>
     <div class="qsug">${sug}${others || costlier.length ? `<ul>${costlier.join("")}${others}</ul>` : ""}</div>
     ${table}
     ${work}`;

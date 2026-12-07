@@ -42,6 +42,24 @@ const RULES = [
   [/,\s*group [A-Z]\)/g, ")"],
   // How an estimate was made belongs in the price basis, not in a model name.
   [/\s*\(AI estimate\)(?=\s*$)/g, ""],
+  // Working-file and change references from the line redesign (15-line-redesign) and the reviews (10, 13):
+  // "Line redesign (15, R8):", "(line redesign, 15)", "(R1)", "(10, published)", "used in 13".
+  [/\(1[0-5], published\)/g, "(published)"],
+  [/\s*\(1[0-5](?:, R\d(?:\/R\d)*)?\)/g, ""],
+  [/\s*\(R\d(?:\/R\d)*\)/g, ""],
+  [/\(line redesign, 1[0-5]\)/g, "(line redesign)"],
+  [/(line redesign), 1[0-5]\b/g, "$1"],
+  [/\bused in 13\b/g, "used in the line-by-line review"],
+  [/\bbecause 05 assumed\b/g, "because the process design assumed"],
+  // Food-exposure class keys from the class rules, as words.
+  [/\b([Cc])old_room\b/g, "$1old-room"],
+  [/\b([Ff])ood_zone\b/g, "$1ood-zone"],
+  [/\b([Ff])ood_contact\b/g, "$1ood-contact"],
+  // The integration services lines are quoted apart and not on the page: name what SV-02 is.
+  [/\b(?:to|from) SV-02 drawings\b/g, (m) => `${m.split(" ")[0]} the integrator's drawings`],
+  [/\bthe SV-02 hygienic design review\b/g, "the integrator's hygienic design review"],
+  [/\bdrawing review in SV-02\b/g, "drawing review by the integrator"],
+  [/\bSV-02\b/g, "the integrator's engineering"],
 ];
 
 export function scrubText(t) {
